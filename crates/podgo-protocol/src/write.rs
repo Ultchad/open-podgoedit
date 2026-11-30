@@ -309,6 +309,16 @@ pub const OP_REMOVE_EFFECT: u64 = 28;
 /// notifications once the slot is empty.
 pub const OP_REMOVE_EFFECT_COMMIT: u64 = 78;
 
+/// Focus / select one chain block on the pedal (operation 78, block-select).
+///
+/// Captured in `podgo-input-parameter.pcapng` (2026-11-30) as
+/// `{102: txn, 100: 78, 101: {98: block}}`, sent by the editor when the user
+/// clicks a block or an input/output stage; the pedal echoes an op-39 block
+/// change. It shares opcode 78 with the remove-effect commit, whose body is the
+/// same `{98: block}` — selecting a block and confirming a removal both just
+/// focus that slot.
+pub const OP_BLOCK_FOCUS: u64 = 78;
+
 /// Upload a whole chain (operation 21).
 ///
 /// The body is `{102: txn, 100: 21, 101: {110: <l6-helix blob>}}`, streamed on
@@ -740,6 +750,29 @@ pub fn encode_remove_effect(
     ]);
     let body_bytes = msgpack::encode(&body)?;
     build_write_command(&body_bytes, seq, cursor)
+}
+
+/// Build a block-focus frame (operation 78).
+///
+/// Tells the pedal to select/focus chain `block` (raw index, input is `0`),
+/// mirroring a click in the editor. Body: `{102: txn, 100: 78, 101: {98: block}}`.
+///
+/// # Errors
+///
+/// Returns a MessagePack error when encoding fails.
+pub fn encode_block_focus(
+    block: u32,
+    transaction: u64,
+    seq: u8,
+    cursor: u32,
+) -> Result<Vec<u8>, ProtocolError> {
+    encode_snapshot_body(
+        OP_BLOCK_FOCUS,
+        vec![(Value::uint(98), Value::uint(u64::from(block)))],
+        transaction,
+        seq,
+        cursor,
+    )
 }
 
 /// Build the MessagePack body of one op-21 chain upload.
@@ -1330,6 +1363,21 @@ mod tests {
             value.get_u64(101).unwrap().get_u64(74).unwrap().as_u64(),
             Some(SNAPSHOT_CONTROLLER_WIRE)
         );
+    }
+
+    #[test]
+    fn block_focus_body_matches_the_captured_focus_frame() {
+        // From `podgo-input-parameter.pcapng` (2026-11-30): the editor focuses
+        // a chain block with op 78 `{102, 100: 78, 101: {98: 0}}`.
+        let frame = encode_block_focus(0, 1010, 0x5e, 0x2d46).unwrap();
+        let parsed = Frame::parse(&frame).unwrap();
+        let (value, _) = msgpack::decode_prefix(crate::open::payload(&parsed).unwrap()).unwrap();
+        assert_eq!(value.get_u64(100).unwrap().as_u64(), Some(OP_BLOCK_FOCUS));
+        assert_eq!(
+            value.get_u64(101).unwrap().get_u64(98).unwrap().as_u64(),
+            Some(0)
+        );
+        assert_eq!(OP_BLOCK_FOCUS, OP_REMOVE_EFFECT_COMMIT);
     }
 
     #[test]

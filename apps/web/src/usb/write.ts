@@ -10,6 +10,7 @@
 // (setlist, slot and name) to the pedal's User list.
 
 import {
+  BlockFocusFlow,
   BypassAssignFlow,
   BypassFlow,
   ChainWriteFlow,
@@ -617,6 +618,26 @@ export async function removeController(
         (transactionCounter += 1),
       ),
     'Retrait du contrôleur',
+    onProgress,
+  );
+}
+
+/**
+ * Select/focus one chain block on the pedal (operation 78).
+ *
+ * Mirrors a click in the editor: the pedal switches its edit focus to the
+ * block at raw index `block`. Captured from the official editor (2026-11-30);
+ * itm, not yet hardware-validated.
+ */
+export async function focusBlock(
+  device: PodgoConnection,
+  request: { block: number },
+  onProgress?: (message: string) => void,
+): Promise<WriteResult> {
+  return driveWriteFlow(
+    device,
+    () => new BlockFocusFlow(request.block, (transactionCounter += 1)),
+    `Sélection du block ${request.block}`,
     onProgress,
   );
 }

@@ -32,6 +32,16 @@ This page documents the writes this build performs:
   commands), so live removal stays gated until a hardware pass captures it.
   Live **assign** (op 56) and controller **remove** (op 36) are enabled but
   flagged as unvalidated pending a pedal pass.
+- **Block focus (operation 78) and input/output parameters — new evidence.**
+  `podgo-input-parameter.pcapng` and `podgo-output-parameter.pcapng`
+  (2026-11-30) show the official editor sending **op 78 `{98: block}`** to
+  focus a block or an I/O stage (echoed as op 39), and editing I/O parameters
+  with op 30: input block **0** (`28:0` input-gate bool, `28:1` threshold,
+  `28:2` decay), output block **11** (`28:0` pan 0–1/0.5 centre, `28:1` level in
+  dB). `encode_block_focus` (op 78, same body as the remove commit) is added so
+  clicking an effect can select it on the pedal; the input-type menu is a
+  separate **op 42 `{51: int}`** (echoed as op 27), not yet encoded. ITM:
+  capture-backed, not hardware-validated.
 - **Full backup and restore (`.pgbak` + operation 5)** — read both setlists
   and every non-empty slot into a self-checking container, then stream the raw
   bodies back. The restore frame layout comes from

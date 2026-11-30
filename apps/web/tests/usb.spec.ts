@@ -3867,3 +3867,52 @@ test('assigns a bypass footswitch on a connected preset (op 56)', async ({
   expect(records[0].fields[98]).toBe(3);
   expect(records[0].fields[102]).toBe(0);
 });
+
+test('clicking an effect sends op 78 when the select-on-click feature is on', async ({
+  page,
+}) => {
+  const fixture = smallSetlist(['Lead A', 'Lead B']);
+  const preset = readFileSync(
+    new URL('../public/fixtures/spec02_obj22_blob.bin', import.meta.url),
+  ).toString('base64');
+  await page.addInitScript(fakeWebUsb, { fixture, preset });
+
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  await openDevTools(page);
+  await page.locator('#connect').click();
+  await expect(page.locator('.device-card .badge')).toHaveText(
+    /POD Go \(fake\)/,
+  );
+
+  // Enable the "Select effect on click" Feature in Deployment toggle.
+  await page.locator('#feature-focus').check();
+
+  // Clicking a processing block should switch the pedal's selected effect.
+  await page.locator('.block-tile').nth(2).click();
+
+  const writes = await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (
+            window as unknown as { __podgoWrites?: number[][] }
+          ).__podgoWrites?.length ?? 0,
+      ),
+    )
+    .toBeGreaterThan(0);
+  void writes;
+  const frames = await page.evaluate(
+    () =>
+      (window as unknown as { __podgoWrites?: number[][] }).__podgoWrites ?? [],
+  );
+  const decode = (frame: number[]) =>
+    readMsgpack(new Uint8Array(frame), 24).value as {
+      [key: number]: MsgValue;
+    };
+  // Clicking a block sends an op-78 block-focus for its raw index.
+  const focus = frames.map(decode).find((body) => body[100] === 78);
+  expect(focus).toBeTruthy();
+  const inner = focus![101] as { [key: number]: MsgValue };
+  expect(inner[98]).toBeGreaterThanOrEqual(1);
+});

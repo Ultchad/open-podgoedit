@@ -2481,8 +2481,34 @@ dl.save-backup-info dd {
   margin: 0.45rem 0 0.6rem;
 }
 
-.developer-tools .device-card {
+.developer-tools .device-card,
+.developer-tools .feature-card {
   margin-bottom: 0.7rem;
+}
+
+/* Feature in Deployment toggles (Developer tools). */
+.feature-toggle {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  padding: 0.45rem 0.6rem;
+  margin: 0.3rem 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.feature-toggle input {
+  margin-top: 0.2rem;
+  accent-color: var(--amber);
+}
+.feature-toggle-name {
+  display: block;
+  font-weight: 600;
+}
+.feature-toggle-desc {
+  display: block;
+  color: var(--text-dim);
+  font-size: 0.76rem;
 }
 
 @media (max-width: 860px) {

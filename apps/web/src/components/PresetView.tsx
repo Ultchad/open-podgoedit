@@ -51,6 +51,8 @@ interface Props {
   onEditCopy?: () => void;
   /** Reorder blocks by drag and drop; absent for read-only presets. */
   onMoveBlock?: (from: number, to: number) => void;
+  /** When set, the live chain-reorder (op 21, Feature in Deployment) is armed. */
+  canMoveLive?: boolean;
   /** Select one snapshot in an offline draft. */
   onSelectSnapshot?: (index: number) => void;
   /** Rename one snapshot; absent for read-only presets. */
@@ -112,6 +114,7 @@ export default function PresetView({
   onRedo,
   onEditCopy,
   onMoveBlock,
+  canMoveLive,
   onSelectSnapshot,
   onRenameSnapshot,
   onSetSnapshotLedColor,
@@ -332,23 +335,23 @@ export default function PresetView({
         {
           id: 'block-menu-move-left',
           label: 'Move left',
-          hint: 'Disabled: awaiting pedal test',
-          disabled: true,
-          title:
-            'Reordering the chain on the pedal (op 21) is disabled until a ' +
-            'hardware test on a backed-up User slot. The encoder now matches ' +
-            'both captured official-editor uploads.',
+          hint: canMoveLive ? undefined : 'Disabled: awaiting pedal test',
+          disabled: !canMoveLive || menuEmpty,
+          title: canMoveLive
+            ? 'Move this effect one slot left on the pedal (op 21)'
+            : 'Reordering the chain on the pedal (op 21) is disabled until a ' +
+              'hardware test on a backed-up User slot. Enable the effect-',
           onSelect: () => onMoveBlock?.(blockMenu.index, blockMenu.index - 1),
         },
         {
           id: 'block-menu-move-right',
           label: 'Move right',
-          hint: 'Disabled: awaiting pedal test',
-          disabled: true,
-          title:
-            'Reordering the chain on the pedal (op 21) is disabled until a ' +
-            'hardware test on a backed-up User slot. The encoder now matches ' +
-            'both captured official-editor uploads.',
+          hint: canMoveLive ? undefined : 'Disabled: awaiting pedal test',
+          disabled: !canMoveLive || menuEmpty,
+          title: canMoveLive
+            ? 'Move this effect one slot right on the pedal (op 21)'
+            : 'Reordering the chain on the pedal (op 21) is disabled until a ' +
+              'hardware test on a backed-up User slot. Enable the effect-',
           onSelect: () => onMoveBlock?.(blockMenu.index, blockMenu.index + 1),
         },
         ...(onSetBlockEnabled && menuEntry?.kind === 'block'
