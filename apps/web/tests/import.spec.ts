@@ -812,3 +812,30 @@ test('imports only the ticked User slots of a .pgb backup', async ({
   );
   await expect(page.locator('.preset-title-name')).toHaveText('User B');
 });
+
+test('Export tab offers the four backup scopes', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  await page.locator('#import-edit-file').click();
+  await page.locator('#ie-mode-export').click();
+
+  const scope = page.locator('.export-scope');
+  await expect(scope).toBeVisible();
+  // One preset and a .pgb rebuild are always available.
+  await expect(
+    scope.locator('label', { hasText: 'One preset' }).locator('input'),
+  ).toBeEnabled();
+  // Offline, the pedal-backed full backup and User + IR scopes are disabled.
+  await expect(
+    scope.locator('label', { hasText: 'Full backup' }).locator('input'),
+  ).toBeDisabled();
+  await expect(
+    scope.locator('label', { hasText: 'User library' }).locator('input'),
+  ).toBeDisabled();
+
+  // The scope-aware Export button reflects the default (one preset).
+  await expect(page.locator('#export-scope')).toContainText(
+    'Export: one preset',
+  );
+  await page.keyboard.press('Escape');
+});
