@@ -1227,6 +1227,17 @@ test('shows a drop cue and a landing flash when moving a block', async ({
   await expect(tiles.nth(1)).toContainText('Volume');
 });
 
+test('F2 renames the active preset', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  await expect(page.locator('.preset-title-name')).toHaveText('New Preset');
+
+  // F2 opens the rename prompt for the loaded preset; accept a new name.
+  page.once('dialog', (dialog) => void dialog.accept('Rehearsal A'));
+  await page.keyboard.press('F2');
+  await expect(page.locator('.preset-title-name')).toHaveText('Rehearsal A');
+});
+
 test('offers the export scope selector in the preset menu', async ({
   page,
 }) => {
