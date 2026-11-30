@@ -6781,6 +6781,10 @@ export default function App() {
         onOpenPreset={openImportedPreset}
         onImportBackup={importBackupToLibrary}
         onExportBackup={exportBackupSelection}
+        canExportFromPedal={connected}
+        onExportWorkingPreset={exportWorkingPreset}
+        onExportFullBackup={() => void backupToFile(null)}
+        onExportUserLibrary={() => void backupUserLibrary()}
       />
 
       <PresetActionsDialog

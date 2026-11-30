@@ -2112,6 +2112,48 @@ dl.save-backup-info dd {
   background: rgba(245, 158, 36, 0.16);
 }
 
+/* Export scope chooser in the Import / Export dialog. */
+.export-scope {
+  margin: 0 1rem 0.6rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  display: grid;
+  gap: 0.35rem;
+}
+.export-scope legend {
+  padding: 0 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+.export-scope-option {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  cursor: pointer;
+  font-size: 0.82rem;
+}
+.export-scope-option input {
+  margin-top: 0.2rem;
+  accent-color: var(--amber);
+}
+.export-scope-option:has(input:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.export-scope-option .export-scope-name {
+  display: block;
+  font-weight: 600;
+}
+.export-scope-option .export-scope-desc {
+  display: block;
+  color: var(--text-dim);
+  font-size: 0.74rem;
+}
+
 .import-content {
   display: flex;
   flex-wrap: wrap;
