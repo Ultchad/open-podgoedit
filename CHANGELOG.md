@@ -6,6 +6,11 @@ semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+- **F2 renames the active preset.** Pressing **F2** opens the same rename
+  prompt as the ⋯ menu's Rename (active User preset on a connected pedal, or
+  the offline working copy). The Delete/Backspace and Ctrl/Cmd shortcuts keep
+  working; F2 is ignored while a text field is focused so it never steals the
+  inline rename input.
 - **Assign two new kinds of controller offline.** A parameter's controller
   menu (the former Snapshots-only camera toggle) now also offers **EXP 1**,
   **EXP 2** and **FS 1–FS 6**, so you can author an assignment into an
