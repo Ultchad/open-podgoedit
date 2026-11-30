@@ -21,12 +21,12 @@
 //! write-channel commands between these frames.
 
 use podgo_protocol::write::{
-    build_chain_frame, decode_write_status, encode_chain_upload, encode_recall_preset,
-    encode_remove_effect, encode_save_preset, encode_set_bypass, encode_set_model,
-    encode_set_param, encode_snapshot_led_color, encode_snapshot_param, encode_snapshot_recall,
-    encode_snapshot_rename, validate_preset_name, validate_snapshot_name, write_cursor_advance,
-    CHAIN_CHUNK_BYTES, CHAIN_CURSOR_ADVANCE, CHAIN_FIRST_BYTES, WRITE_FIRST_COMMAND_SEQ,
-    WRITE_OPEN_2_CURSOR, WRITE_SEQUENCE,
+    build_chain_frame, decode_write_status, encode_bypass_assign, encode_chain_upload,
+    encode_controller_remove, encode_recall_preset, encode_remove_effect, encode_save_preset,
+    encode_set_bypass, encode_set_model, encode_set_param, encode_snapshot_led_color,
+    encode_snapshot_param, encode_snapshot_recall, encode_snapshot_rename, validate_preset_name,
+    validate_snapshot_name, write_cursor_advance, CHAIN_CHUNK_BYTES, CHAIN_CURSOR_ADVANCE,
+    CHAIN_FIRST_BYTES, WRITE_FIRST_COMMAND_SEQ, WRITE_OPEN_2_CURSOR, WRITE_SEQUENCE,
 };
 use wasm_bindgen::prelude::*;
 
@@ -99,6 +99,16 @@ enum Command {
         block: u32,
         param: u32,
         assigned: bool,
+        transaction: u32,
+    },
+    BypassAssign {
+        block: u32,
+        group: u32,
+        transaction: u32,
+    },
+    ControllerRemove {
+        block: u32,
+        param: u32,
         transaction: u32,
     },
 }
@@ -188,6 +198,18 @@ impl Command {
                 cursor,
             )
             .map_err(|err| err.to_string()),
+            Self::BypassAssign {
+                block,
+                group,
+                transaction,
+            } => encode_bypass_assign(*block, *group, u64::from(*transaction), seq, cursor)
+                .map_err(|err| err.to_string()),
+            Self::ControllerRemove {
+                block,
+                param,
+                transaction,
+            } => encode_controller_remove(*block, *param, u64::from(*transaction), seq, cursor)
+                .map_err(|err| err.to_string()),
         }
     }
 
@@ -277,6 +299,16 @@ impl Command {
             } => format!(
                 "snapshot param block={block} param={param} assigned={assigned} transaction={transaction}"
             ),
+            Self::BypassAssign {
+                block,
+                group,
+                transaction,
+            } => format!("bypass assign block={block} group={group} transaction={transaction}"),
+            Self::ControllerRemove {
+                block,
+                param,
+                transaction,
+            } => format!("controller remove block={block} param={param} transaction={transaction}"),
         }
     }
 }
@@ -908,6 +940,186 @@ impl BypassFlow {
     /// JSON result: `{"ok":true}` or `{"ok":false,"message":"…"}`.
     ///
     /// `undefined` until the flow is finished.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn result_json(&self) -> Option<String> {
+        self.driver.result_json()
+    }
+
+    /// Configuration used for diagnostics.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn describe(&self) -> String {
+        self.driver.describe()
+    }
+}
+
+/// Assign (or move) a block's bypass onto a footswitch/expression group
+/// (operation 56).
+///
+/// Reproduced from `podgo-assign-footswitch.pcapng` (2026-11-30). This is ITM:
+/// it is not hardware-validated from this build yet, so callers should only
+/// raise it through an explicit, armed action and treat a live write as
+/// unconfirmed until a pedal pass.
+#[wasm_bindgen]
+#[derive(Debug)]
+pub struct BypassAssignFlow {
+    driver: WriteDriver,
+}
+
+#[wasm_bindgen]
+impl BypassAssignFlow {
+    /// Create the flow. `group` is 0-based: `0..7` = FS1..FS8, `8` = EXP toe.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the parameters cannot be encoded.
+    #[wasm_bindgen(constructor)]
+    pub fn new(block: u32, group: u32, transaction: u32) -> Result<BypassAssignFlow, String> {
+        Ok(Self {
+            driver: WriteDriver::new(Command::BypassAssign {
+                block,
+                group,
+                transaction,
+            }),
+        })
+    }
+
+    /// Replay the handshake from its first packet after a timeout.
+    #[wasm_bindgen]
+    pub fn restart_handshake(&mut self) {
+        self.driver.restart_handshake();
+    }
+
+    /// Current phase: `handshake`, `command` or `done`.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn phase(&self) -> String {
+        self.driver.phase().to_owned()
+    }
+
+    /// Timeout the page should apply to the next read.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn timeout_ms(&self) -> u32 {
+        self.driver.timeout_ms()
+    }
+
+    /// Next frame to send, or `undefined` when the flow is finished.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn next_request(&self) -> Option<Vec<u8>> {
+        self.driver.next_request()
+    }
+
+    /// Consume one response for the last request.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the flow is already finished or the pedal
+    /// rejected the command.
+    #[wasm_bindgen]
+    pub fn accept_response(&mut self, bytes: &[u8]) -> Result<(), String> {
+        self.driver.accept_response(bytes)
+    }
+
+    /// True once the device answered with a status (or the flow failed).
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn is_finished(&self) -> bool {
+        self.driver.is_finished()
+    }
+
+    /// JSON result: `{"ok":true}` or `{"ok":false,"message":"…"}`.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn result_json(&self) -> Option<String> {
+        self.driver.result_json()
+    }
+
+    /// Configuration used for diagnostics.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn describe(&self) -> String {
+        self.driver.describe()
+    }
+}
+
+/// Remove a parameter's controller binding (operation 36).
+///
+/// Reproduced from `podgo-assign-footswitch.pcapng` (2026-11-30). ITM: confirm
+/// on a pedal before treating the write as validated.
+#[wasm_bindgen]
+#[derive(Debug)]
+pub struct ControllerRemoveFlow {
+    driver: WriteDriver,
+}
+
+#[wasm_bindgen]
+impl ControllerRemoveFlow {
+    /// Create the flow. `block` is the raw chain index, `param` the catalog
+    /// position whose controller is cleared.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the parameters cannot be encoded.
+    #[wasm_bindgen(constructor)]
+    pub fn new(block: u32, param: u32, transaction: u32) -> Result<ControllerRemoveFlow, String> {
+        Ok(Self {
+            driver: WriteDriver::new(Command::ControllerRemove {
+                block,
+                param,
+                transaction,
+            }),
+        })
+    }
+
+    /// Replay the handshake from its first packet after a timeout.
+    #[wasm_bindgen]
+    pub fn restart_handshake(&mut self) {
+        self.driver.restart_handshake();
+    }
+
+    /// Current phase: `handshake`, `command` or `done`.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn phase(&self) -> String {
+        self.driver.phase().to_owned()
+    }
+
+    /// Timeout the page should apply to the next read.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn timeout_ms(&self) -> u32 {
+        self.driver.timeout_ms()
+    }
+
+    /// Next frame to send, or `undefined` when the flow is finished.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn next_request(&self) -> Option<Vec<u8>> {
+        self.driver.next_request()
+    }
+
+    /// Consume one response for the last request.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the flow is already finished or the pedal
+    /// rejected the command.
+    #[wasm_bindgen]
+    pub fn accept_response(&mut self, bytes: &[u8]) -> Result<(), String> {
+        self.driver.accept_response(bytes)
+    }
+
+    /// True once the device answered with a status (or the flow failed).
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn is_finished(&self) -> bool {
+        self.driver.is_finished()
+    }
+
+    /// JSON result: `{"ok":true}` or `{"ok":false,"message":"…"}`.
     #[wasm_bindgen]
     #[must_use]
     pub fn result_json(&self) -> Option<String> {
@@ -1662,6 +1874,42 @@ mod tests {
 
         flow.accept_response(&framed_status(1010, 0, None)).unwrap();
         assert!(flow.is_finished());
+    }
+
+    #[test]
+    fn bypass_assign_and_controller_remove_flows_carry_the_captured_fields() {
+        // op 56: block 2 -> switch group 2 (FS3).
+        let mut assign = BypassAssignFlow::new(2, 2, 1014).unwrap();
+        drive_handshake(&mut assign.driver);
+        let command = assign.next_request().unwrap();
+        let parsed = podgo_protocol::frame::Frame::parse(&command).unwrap();
+        let body = podgo_protocol::open::payload(&parsed).unwrap();
+        let (value, _) = msgpack::decode_prefix(body).unwrap();
+        assert_eq!(value.get_u64(100).unwrap().as_u64(), Some(56));
+        let inner = value.get_u64(101).unwrap();
+        assert_eq!(inner.get_u64(98).unwrap().as_u64(), Some(2));
+        assert_eq!(inner.get_u64(102).unwrap().as_u64(), Some(2));
+        assign
+            .accept_response(&framed_status(1014, 0, None))
+            .unwrap();
+        assert!(assign.is_finished());
+
+        // op 36: block 2, param 0 removal.
+        let mut remove = ControllerRemoveFlow::new(2, 0, 1015).unwrap();
+        drive_handshake(&mut remove.driver);
+        let command = remove.next_request().unwrap();
+        let parsed = podgo_protocol::frame::Frame::parse(&command).unwrap();
+        let body = podgo_protocol::open::payload(&parsed).unwrap();
+        let (value, _) = msgpack::decode_prefix(body).unwrap();
+        assert_eq!(value.get_u64(100).unwrap().as_u64(), Some(36));
+        let inner = value.get_u64(101).unwrap();
+        assert_eq!(inner.get_u64(98).unwrap().as_u64(), Some(2));
+        assert_eq!(inner.get_u64(28).unwrap().as_u64(), Some(0));
+        assert_eq!(inner.get_u64(29).unwrap().as_bool(), Some(true));
+        remove
+            .accept_response(&framed_status(1015, 0, None))
+            .unwrap();
+        assert!(remove.is_finished());
     }
 
     #[test]
