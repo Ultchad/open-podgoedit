@@ -6244,6 +6244,8 @@ export default function App() {
   pasteBlockRef.current = pasteSelectedBlock;
   const removeBlockRef = useRef(removeBlock);
   removeBlockRef.current = removeBlock;
+  const renameRef = useRef(renameWorkingPreset);
+  renameRef.current = renameWorkingPreset;
   // Effects registered once read the state they closed over. Every action the
   // listener needs goes through a ref that this render refreshes.
   const saveNoticeRef = useRef(setSaveNotice);
@@ -6279,6 +6281,13 @@ export default function App() {
         if (block !== null) {
           removeBlockRef.current(block);
         }
+        return;
+      }
+
+      // F2 renames the active preset, like the ⋯ menu's Rename.
+      if (event.key === 'F2') {
+        event.preventDefault();
+        renameRef.current();
         return;
       }
 
