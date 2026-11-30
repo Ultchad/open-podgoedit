@@ -914,6 +914,48 @@ button:disabled:hover {
   width: 66px;
 }
 
+/* Drop cue: while a drag floats over a tile, glow its left edge so it reads as
+   "the block will be inserted here". Cheap — no layout shift, transform only.
+   The ::before is an absolutely-positioned 3px bar at the leading edge. */
+.block-tile.is-drop-target {
+  position: relative;
+}
+.block-tile.is-drop-target::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: -3px;
+  width: 3px;
+  border-radius: 2px;
+  background: #6ac7ff;
+  box-shadow: 0 0 6px #6ac7ff;
+  z-index: 2;
+}
+.block-tile.is-drop-target .block-face {
+  outline: 1px solid #6ac7ff;
+  outline-offset: 1px;
+}
+
+/* Landing flash: after a drop the block that moved briefly pulses so the eye
+   follows it to its new slot. 600ms, transform/opacity only. */
+.block-tile.is-landed {
+  animation: block-landed 0.6s ease-out;
+}
+@keyframes block-landed {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.12);
+    box-shadow: 0 0 0 3px rgba(106, 199, 255, 0.55);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: none;
+  }
+}
+
 .block-assign {
   height: 16px;
   font-size: 0.6rem;
