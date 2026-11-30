@@ -332,7 +332,7 @@ export default function PresetView({
         // difference and the encoder reproduces both captured uploads byte
         // for byte, but nothing is sent until a dedicated hardware test on a
         // User slot backed up as .pgb; see
-        // docs/development/manual-testing-todo.md §3.14. The entries stay
+        // docs/development/manual-testing-todo.md — the live op-21 move. The entries stay
         // disabled instead of disappearing so the reason is visible.
         'separator',
         {

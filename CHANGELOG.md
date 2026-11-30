@@ -6,6 +6,13 @@ semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+- **Documentation cleanup.** Rewrote the [README](../../README.md) to be
+  user-focused (install, connect, features, status) and moved the build,
+  CLI, WASM, Docker and CI details into
+  [docs/development/technical-guide.md](docs/development/technical-guide.md).
+  Rewrote the [manual testing list](docs/development/manual-testing-todo.md)
+  to keep only **untested / next** checks, annotating each item with its source
+  (**official app** vs **our Web UI**), and dropped the completed sections.
 - **Input/output stage parameters are editable.** The Input (Threshold, Decay,
   **Input Gate** on/off) and Output (**Pan**, **Level**) stage parameters are
   now editable, live on a connected pedal (op 30 on raw block **0** for the
