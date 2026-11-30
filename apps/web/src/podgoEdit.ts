@@ -1507,6 +1507,39 @@ export function setImportedParam(
   }
 }
 
+/** Input/output stage param name → vendor JSON key. */
+const IO_DOC_KEY: Record<string, string> = {
+  'Input Gate': 'noiseGate',
+  Threshold: 'threshold',
+  Decay: 'decay',
+  Pan: 'pan',
+  Level: 'gain',
+};
+
+/**
+ * Write one input/output stage parameter on an offline document.
+ *
+ * Input/output stages live under `dsp0.input` / `dsp0.output` (not a
+ * `dsp0.blockN`), and their vendor keys differ from the display names. Only the
+ * changed key is written, so unknown fields survive the export.
+ */
+export function setImportedIoParam(
+  preset: EditPreset,
+  io: 'input' | 'output',
+  param: string,
+  value: number | boolean,
+): void {
+  const key = IO_DOC_KEY[param];
+  if (!key) {
+    return;
+  }
+  const dsp0 = asObject(preset.tone.dsp0);
+  const node = asObject(dsp0?.[io]);
+  if (node) {
+    node[key] = value;
+  }
+}
+
 /**
  * Move one block to another position in an offline document.
  *

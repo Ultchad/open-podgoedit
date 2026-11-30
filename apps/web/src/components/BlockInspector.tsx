@@ -98,6 +98,8 @@ interface Props {
   canSetBlockEnabled?: boolean;
   /** Open the effect actions menu at a viewport position. */
   onOpenBlockMenu?: (x: number, y: number) => void;
+  /** Set the input stage's discrete input type (op 42); only live-enabled. */
+  onSetInputType?: (index: number) => void;
   /** Remove the selected effect (the "None" model tile). */
   onRemove?: () => void;
 }
@@ -120,6 +122,7 @@ export default function BlockInspector({
   onSetBlockEnabled,
   canSetBlockEnabled = false,
   onOpenBlockMenu,
+  onSetInputType,
   onRemove,
 }: Props) {
   const [mode, setMode] = useState<Mode>('params');
@@ -317,19 +320,38 @@ export default function BlockInspector({
           usedCategories={usedModelCategories}
         />
       ) : (
-        <ParamList
-          entry={entry}
-          io={io}
-          color={color}
-          model={model}
-          editable={editable}
-          editHint={editHint}
-          onEditParam={onEditParam}
-          snapshotAssignments={snapshotAssignments}
-          snapshotValues={snapshotValues}
-          onSetParamController={onSetParamController}
-          canAssignController={canAssignController}
-        />
+        <>
+          {io === 'input' && onSetInputType && (
+            <label className="input-type">
+              <span>Input type</span>
+              <select
+                defaultValue={1}
+                title="Switch the pedal's input source (op 42)"
+                onChange={(event) =>
+                  onSetInputType(Number(event.target.value))
+                }
+              >
+                <option value={1}>Guitar + Wireless</option>
+                <option value={2}>Guitar</option>
+                <option value={4}>Wireless</option>
+                <option value={3}>USB 3/4</option>
+              </select>
+            </label>
+          )}
+          <ParamList
+            entry={entry}
+            io={io}
+            color={color}
+            model={model}
+            editable={editable}
+            editHint={editHint}
+            onEditParam={onEditParam}
+            snapshotAssignments={snapshotAssignments}
+            snapshotValues={snapshotValues}
+            onSetParamController={onSetParamController}
+            canAssignController={canAssignController}
+          />
+        </>
       )}
 
       {bypassMenu && onSetBypassSwitch && (
@@ -382,9 +404,9 @@ function ParamList({
   const mismatch =
     !io && model !== null && model.params.length !== values.length;
 
-  // Only effect blocks are edited here. Input/output stages and the looper are
-  // shown as read-only values.
-  const writable = editable && entry.kind === 'block';
+  // Effect blocks and the input/output stages are edited here; only the looper
+  // is read-only.
+  const writable = editable && (entry.kind === 'block' || io !== null);
 
   return (
     <div className="param-list">
@@ -404,7 +426,7 @@ function ParamList({
           index={index}
           value={values[index] ?? null}
           color={color}
-          editable={writable && param?.k === 'cont'}
+          editable={writable && (param?.k === 'cont' || param?.k === 'bool')}
           controller={snapshotAssignments.get(index)}
           snapshotStored={snapshotValues.has(index)}
           onEditParam={onEditParam}
@@ -645,6 +667,18 @@ function ParamRow({
               }
             }}
           />
+        ) : editable && param?.k === 'bool' ? (
+          <button
+            id={`param-value-${index}`}
+            type="button"
+            role="switch"
+            aria-checked={current === 1}
+            className={`param-value is-editable${current === 1 ? ' is-on' : ''}`}
+            title={`${formatValue(param, value)} — click to toggle`}
+            onClick={() => commit(current === 1 ? 0 : 1)}
+          >
+            {formatValue(param, value)}
+          </button>
         ) : editable ? (
           <button
             id={`param-value-${index}`}
@@ -666,7 +700,7 @@ function ParamRow({
           className="param-fill"
           style={{ width: `${fraction * 100}%`, background: color }}
         />
-        {editable && (
+        {editable && param?.k !== 'bool' && (
           <input
             id={`param-slider-${index}`}
             className="param-slider"

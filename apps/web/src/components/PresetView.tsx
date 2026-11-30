@@ -69,6 +69,8 @@ interface Props {
   onSetBypassSwitch?: (block: number, group: number | null) => void;
   /** Bypass or enable a block in the active snapshot. */
   onSetBlockEnabled?: (block: number, enabled: boolean) => void;
+  /** Set the input stage's discrete input type (op 42); live-only. */
+  onSetInputType?: (index: number) => void;
   /** Remove one effect from the active preset (operations 28 then 78). */
   onRemoveBlock?: (block: number) => void;
   /**
@@ -120,6 +122,7 @@ export default function PresetView({
   onSetSnapshotLedColor,
   onSetParamController,
   onSetBypassSwitch,
+  onSetInputType,
   onSetBlockEnabled,
   canSetBlockEnabled = false,
   onRemoveBlock,
@@ -703,6 +706,7 @@ export default function PresetView({
             : undefined
         }
         canAssignController={canAssignController}
+        onSetInputType={onSetInputType}
         onSetBlockEnabled={
           onSetBlockEnabled && blockIndex !== null
             ? (enabled) => onSetBlockEnabled(blockIndex, enabled)

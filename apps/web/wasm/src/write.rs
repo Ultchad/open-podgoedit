@@ -22,12 +22,12 @@
 
 use podgo_protocol::write::{
     build_chain_frame, decode_write_status, encode_block_focus, encode_bypass_assign,
-    encode_chain_upload, encode_controller_remove, encode_param_controller, encode_recall_preset,
-    encode_remove_effect, encode_save_preset, encode_set_bypass, encode_set_model,
-    encode_set_param, encode_snapshot_led_color, encode_snapshot_param, encode_snapshot_recall,
-    encode_snapshot_rename, validate_preset_name, validate_snapshot_name, write_cursor_advance,
-    CHAIN_CHUNK_BYTES, CHAIN_CURSOR_ADVANCE, CHAIN_FIRST_BYTES, WRITE_FIRST_COMMAND_SEQ,
-    WRITE_OPEN_2_CURSOR, WRITE_SEQUENCE,
+    encode_chain_upload, encode_controller_remove, encode_input_type, encode_param_controller,
+    encode_recall_preset, encode_remove_effect, encode_save_preset, encode_set_bypass,
+    encode_set_model, encode_set_param, encode_set_param_bool, encode_snapshot_led_color,
+    encode_snapshot_param, encode_snapshot_recall, encode_snapshot_rename, validate_preset_name,
+    validate_snapshot_name, write_cursor_advance, CHAIN_CHUNK_BYTES, CHAIN_CURSOR_ADVANCE,
+    CHAIN_FIRST_BYTES, WRITE_FIRST_COMMAND_SEQ, WRITE_OPEN_2_CURSOR, WRITE_SEQUENCE,
 };
 use wasm_bindgen::prelude::*;
 
@@ -121,6 +121,17 @@ enum Command {
     },
     BlockFocus {
         block: u32,
+        transaction: u32,
+    },
+    SetParamBool {
+        block: u32,
+        param: u32,
+        value: bool,
+        transaction: u32,
+    },
+    InputType {
+        block: u32,
+        index: u32,
         transaction: u32,
     },
 }
@@ -242,6 +253,21 @@ impl Command {
                 encode_block_focus(*block, u64::from(*transaction), seq, cursor)
                     .map_err(|err| err.to_string())
             }
+            Self::SetParamBool {
+                block,
+                param,
+                value,
+                transaction,
+            } => {
+                encode_set_param_bool(*block, *param, *value, u64::from(*transaction), seq, cursor)
+                    .map_err(|err| err.to_string())
+            }
+            Self::InputType {
+                block,
+                index,
+                transaction,
+            } => encode_input_type(*block, *index, u64::from(*transaction), seq, cursor)
+                .map_err(|err| err.to_string()),
         }
     }
 
@@ -353,6 +379,19 @@ impl Command {
             Self::BlockFocus { block, transaction } => {
                 format!("block focus block={block} transaction={transaction}")
             }
+            Self::SetParamBool {
+                block,
+                param,
+                value,
+                transaction,
+            } => format!(
+                "set_param bool block={block} param={param} value={value} transaction={transaction}"
+            ),
+            Self::InputType {
+                block,
+                index,
+                transaction,
+            } => format!("input type block={block} index={index} transaction={transaction}"),
         }
     }
 }
@@ -1298,6 +1337,187 @@ impl BlockFocusFlow {
     pub fn new(block: u32, transaction: u32) -> Result<BlockFocusFlow, String> {
         Ok(Self {
             driver: WriteDriver::new(Command::BlockFocus { block, transaction }),
+        })
+    }
+
+    /// Replay the handshake from its first packet after a timeout.
+    #[wasm_bindgen]
+    pub fn restart_handshake(&mut self) {
+        self.driver.restart_handshake();
+    }
+
+    /// Current phase: `handshake`, `command` or `done`.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn phase(&self) -> String {
+        self.driver.phase().to_owned()
+    }
+
+    /// Timeout the page should apply to the next read.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn timeout_ms(&self) -> u32 {
+        self.driver.timeout_ms()
+    }
+
+    /// Next frame to send, or `undefined` when the flow is finished.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn next_request(&self) -> Option<Vec<u8>> {
+        self.driver.next_request()
+    }
+
+    /// Consume one response for the last request.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the flow is already finished or the pedal
+    /// rejected the command.
+    #[wasm_bindgen]
+    pub fn accept_response(&mut self, bytes: &[u8]) -> Result<(), String> {
+        self.driver.accept_response(bytes)
+    }
+
+    /// True once the device answered with a status (or the flow failed).
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn is_finished(&self) -> bool {
+        self.driver.is_finished()
+    }
+
+    /// JSON result: `{"ok":true}` or `{"ok":false,"message":"…"}`.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn result_json(&self) -> Option<String> {
+        self.driver.result_json()
+    }
+
+    /// Configuration used for diagnostics.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn describe(&self) -> String {
+        self.driver.describe()
+    }
+}
+
+/// Set the input stage's discrete input type (operation 42).
+///
+/// ITM: reproduces `podgo-input-parameter.pcapng` (2026-11-30); not yet
+/// hardware-validated.
+#[wasm_bindgen]
+#[derive(Debug)]
+pub struct InputTypeFlow {
+    driver: WriteDriver,
+}
+
+#[wasm_bindgen]
+impl InputTypeFlow {
+    /// Create the flow. `block` raw (input is 0) and `index` the input-type.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the parameters cannot be encoded.
+    #[wasm_bindgen(constructor)]
+    pub fn new(block: u32, index: u32, transaction: u32) -> Result<InputTypeFlow, String> {
+        Ok(Self {
+            driver: WriteDriver::new(Command::InputType {
+                block,
+                index,
+                transaction,
+            }),
+        })
+    }
+
+    /// Replay the handshake from its first packet after a timeout.
+    #[wasm_bindgen]
+    pub fn restart_handshake(&mut self) {
+        self.driver.restart_handshake();
+    }
+
+    /// Current phase: `handshake`, `command` or `done`.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn phase(&self) -> String {
+        self.driver.phase().to_owned()
+    }
+
+    /// Timeout the page should apply to the next read.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn timeout_ms(&self) -> u32 {
+        self.driver.timeout_ms()
+    }
+
+    /// Next frame to send, or `undefined` when the flow is finished.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn next_request(&self) -> Option<Vec<u8>> {
+        self.driver.next_request()
+    }
+
+    /// Consume one response for the last request.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the flow is already finished or the pedal
+    /// rejected the command.
+    #[wasm_bindgen]
+    pub fn accept_response(&mut self, bytes: &[u8]) -> Result<(), String> {
+        self.driver.accept_response(bytes)
+    }
+
+    /// True once the device answered with a status (or the flow failed).
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn is_finished(&self) -> bool {
+        self.driver.is_finished()
+    }
+
+    /// JSON result: `{"ok":true}` or `{"ok":false,"message":"…"}`.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn result_json(&self) -> Option<String> {
+        self.driver.result_json()
+    }
+
+    /// Configuration used for diagnostics.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn describe(&self) -> String {
+        self.driver.describe()
+    }
+}
+
+/// Set one boolean parameter (operation 30), e.g. the input stage's Input Gate.
+///
+/// ITM: reproduces `podgo-input-parameter.pcapng` (2026-11-30).
+#[wasm_bindgen]
+#[derive(Debug)]
+pub struct ParamBoolFlow {
+    driver: WriteDriver,
+}
+
+#[wasm_bindgen]
+impl ParamBoolFlow {
+    /// Create the flow. `block` raw (input is 0), `param` the position.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the parameters cannot be encoded.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        block: u32,
+        param: u32,
+        value: bool,
+        transaction: u32,
+    ) -> Result<ParamBoolFlow, String> {
+        Ok(Self {
+            driver: WriteDriver::new(Command::SetParamBool {
+                block,
+                param,
+                value,
+                transaction,
+            }),
         })
     }
 

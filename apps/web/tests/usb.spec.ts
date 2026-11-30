@@ -3916,3 +3916,53 @@ test('clicking an effect sends op 78 when the select-on-click feature is on', as
   const inner = focus![101] as { [key: number]: MsgValue };
   expect(inner[98]).toBeGreaterThanOrEqual(1);
 });
+
+test('input-type selector sends op 42 on the connected input stage', async ({
+  page,
+}) => {
+  const fixture = smallSetlist(['Lead A', 'Lead B']);
+  const preset = readFileSync(
+    new URL('../public/fixtures/spec02_obj22_blob.bin', import.meta.url),
+  ).toString('base64');
+  await page.addInitScript(fakeWebUsb, { fixture, preset });
+
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  await openDevTools(page);
+  await page.locator('#connect').click();
+  await expect(page.locator('.device-card .badge')).toHaveText(
+    /POD Go \(fake\)/,
+  );
+
+  // Click the Input stage: it exposes the input-type selector.
+  await page.locator('.chain-end').first().click();
+  const selector = page.locator('.input-type select');
+  await expect(selector).toBeVisible();
+
+  // Switch to Wireless (index 4): op 42 `{98: 0, 51: 4}`.
+  await selector.selectOption('4');
+  const writes = await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (
+            window as unknown as { __podgoWrites?: number[][] }
+          ).__podgoWrites?.length ?? 0,
+      ),
+    )
+    .toBeGreaterThan(0);
+  void writes;
+  const frames = await page.evaluate(
+    () =>
+      (window as unknown as { __podgoWrites?: number[][] }).__podgoWrites ?? [],
+  );
+  const decode = (frame: number[]) =>
+    readMsgpack(new Uint8Array(frame), 24).value as {
+      [key: number]: MsgValue;
+    };
+  const inputType = frames.map(decode).find((body) => body[100] === 42);
+  expect(inputType).toBeTruthy();
+  const inner = inputType![101] as { [key: number]: MsgValue };
+  expect(inner[98]).toBe(0);
+  expect(inner[51]).toBe(4);
+});
