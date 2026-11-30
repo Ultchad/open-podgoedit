@@ -114,6 +114,7 @@ export function subsetBackup(
 
 export {
   BackupBuilder,
+  BlockFocusFlow,
   BypassAssignFlow,
   BypassFlow,
   ChainWriteFlow,

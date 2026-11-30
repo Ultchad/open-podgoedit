@@ -1257,3 +1257,25 @@ test('offers the export scope selector in the preset menu', async ({
   await expect(page.locator('#menu-export-user-ir')).toBeDisabled();
   await page.keyboard.press('Escape');
 });
+
+test('Developer tools list the Feature in Deployment toggles, off by default', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+
+  // Open the Developer tools panel.
+  const details = page.locator('#developer-tools');
+  await details.locator('> summary').click();
+
+  const section = page.locator('.feature-card');
+  await expect(section).toBeVisible();
+  await expect(section.getByText('Effect displacement')).toBeVisible();
+  await expect(section.getByText('Select effect on click')).toBeVisible();
+
+  // Both are off until a user enables them for testing.
+  await expect(section.locator('#feature-move')).not.toBeChecked();
+  await expect(section.locator('#feature-focus')).not.toBeChecked();
+  await section.locator('#feature-focus').check();
+  await expect(section.locator('#feature-focus')).toBeChecked();
+});
