@@ -85,8 +85,9 @@ interface Props {
     paramIndex: number,
     controller: number | null,
   ) => void;
-  /** The preset has an offline JSON document: EXP/FS authoring is enabled. */
-  offline: boolean;
+  /** True when controller authoring is available (offline draft or connected
+   * live pedal with the active preset loaded). */
+  canAssignController: boolean;
   /** 0-based switch group that toggles this block's bypass, when assigned. */
   footswitchGroup?: number;
   /** Assign/remove this block's bypass footswitch (offline draft). */
@@ -113,7 +114,7 @@ export default function BlockInspector({
   snapshotAssignments,
   snapshotValues,
   onSetParamController,
-  offline,
+  canAssignController,
   footswitchGroup,
   onSetBypassSwitch,
   onSetBlockEnabled,
@@ -327,7 +328,7 @@ export default function BlockInspector({
           snapshotAssignments={snapshotAssignments}
           snapshotValues={snapshotValues}
           onSetParamController={onSetParamController}
-          offline={offline}
+          canAssignController={canAssignController}
         />
       )}
 
@@ -355,7 +356,7 @@ function ParamList({
   snapshotAssignments,
   snapshotValues,
   onSetParamController,
-  offline,
+  canAssignController,
 }: {
   entry: ChainEntry;
   io: IoKind | null;
@@ -370,7 +371,7 @@ function ParamList({
     paramIndex: number,
     controller: number | null,
   ) => void;
-  offline: boolean;
+  canAssignController: boolean;
 }) {
   const values: ChainParamValue[] =
     'params' in entry ? (entry.params as ChainParamValue[]) : [];
@@ -412,7 +413,7 @@ function ParamList({
               ? (controller) => onSetParamController(index, controller)
               : undefined
           }
-          offline={offline}
+          canAssignController={canAssignController}
         />
       ))}
     </div>
@@ -430,7 +431,7 @@ function ParamRow({
   snapshotStored,
   onEditParam,
   onSetController,
-  offline,
+  canAssignController,
 }: {
   entry: ChainEntry;
   param: CatalogParam | null;
@@ -444,8 +445,8 @@ function ParamRow({
   snapshotStored: boolean;
   onEditParam: (block: number, paramIndex: number, value: number) => void;
   onSetController?: (controller: number | null) => void;
-  /** Offline draft: EXP/FS authoring is available. */
-  offline: boolean;
+  /** Controller authoring is available (offline draft or connected live). */
+  canAssignController: boolean;
 }) {
   const fraction = valueFraction(param, value);
   const [rangeMin, rangeMax] = paramRange(param);
@@ -518,18 +519,18 @@ function ParamRow({
         } — click to change`
       : `${controllerLabel(controller)} controls this parameter — click to change`;
 
-  // Offline authoring offers every controller. On a live preset only Snapshots
-  // has a captured write path (op 37); the rest stay visible but disabled so
-  // the reason is explicit.
+  // Controller authoring is available on an offline draft and on a connected
+  // live pedal (op 37/36). When neither is true the EXP/FS/snapshots choices
+  // stay visible but disabled so the read-only reason is explicit.
   const controllerItems: PresetMenuEntry[] = [
     {
       id: `controller-none-${index}`,
       label: 'None',
-      disabled: !assigned || (!offline && snapshotControlled),
+      disabled: !assigned || (!canAssignController && snapshotControlled),
       title: !assigned
         ? 'No controller assigned'
-        : !offline
-          ? 'Removing a controller needs an offline copy — no capture yet.'
+        : !canAssignController
+          ? 'Removing a controller needs an editable preset — no capture yet.'
           : 'Remove the controller assignment',
       onSelect: () => onSetController?.(null),
     },
@@ -546,20 +547,20 @@ function ParamRow({
       id: `controller-exp1-${index}`,
       label: 'EXP 1',
       hint: controller === EXP_CONTROLLER_1 ? 'current' : undefined,
-      disabled: !offline || controller === EXP_CONTROLLER_1,
-      title: offline
+      disabled: !canAssignController || controller === EXP_CONTROLLER_1,
+      title: canAssignController
         ? undefined
-        : 'Offline only — no capture for EXP/footswitch assignment yet.',
+        : 'Read-only — no EXP/footswitch assignment on this preset.',
       onSelect: () => onSetController?.(EXP_CONTROLLER_1),
     },
     {
       id: `controller-exp2-${index}`,
       label: 'EXP 2',
       hint: controller === EXP_CONTROLLER_2 ? 'current' : undefined,
-      disabled: !offline || controller === EXP_CONTROLLER_2,
-      title: offline
+      disabled: !canAssignController || controller === EXP_CONTROLLER_2,
+      title: canAssignController
         ? undefined
-        : 'Offline only — no capture for EXP/footswitch assignment yet.',
+        : 'Read-only — no EXP/footswitch assignment on this preset.',
       onSelect: () => onSetController?.(EXP_CONTROLLER_2),
     },
     'separator',
@@ -571,10 +572,10 @@ function ParamRow({
           id: `controller-fs${offset + 1}-${index}`,
           label: `FS ${offset + 1}`,
           hint: controller === number ? 'current' : undefined,
-          disabled: !offline || controller === number,
-          title: offline
+          disabled: !canAssignController || controller === number,
+          title: canAssignController
             ? undefined
-            : 'Offline only — no capture for footswitch assignment yet.',
+            : 'Read-only — no footswitch assignment on this preset.',
           onSelect: () => onSetController?.(number),
         };
       },

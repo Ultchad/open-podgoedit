@@ -13,6 +13,7 @@ import {
   BypassAssignFlow,
   BypassFlow,
   ChainWriteFlow,
+  ControllerAssignFlow,
   ControllerRemoveFlow,
   ModelWriteFlow,
   ParamWriteFlow,
@@ -510,6 +511,38 @@ export async function assignSnapshotParam(
         (transactionCounter += 1),
       ),
     `Contrôle snapshots du block ${request.block}`,
+    onProgress,
+  );
+}
+
+/**
+ * Assign a parameter to a controller (operation 37).
+ *
+ * `controller` is the on-wire number (`1` EXP 1, `2` EXP 2, `3..8` = FS1..FS6,
+ * `11` Snapshots). Generalises [`assignSnapshotParam`] so FS/EXP assignments
+ * reach the pedal. Itm: capture-backed but not yet hardware-validated.
+ */
+export async function assignParamController(
+  device: PodgoConnection,
+  request: {
+    block: number;
+    param: number;
+    controller: number;
+    assigned: boolean;
+  },
+  onProgress?: (message: string) => void,
+): Promise<WriteResult> {
+  return driveWriteFlow(
+    device,
+    () =>
+      new ControllerAssignFlow(
+        request.block,
+        request.param,
+        request.controller,
+        request.assigned,
+        (transactionCounter += 1),
+      ),
+    `Contrôleur du block ${request.block}`,
     onProgress,
   );
 }

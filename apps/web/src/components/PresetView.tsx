@@ -30,6 +30,9 @@ interface Props {
   dirty: boolean;
   /** The preset has an offline JSON document that can be exported. */
   offline: boolean;
+  /** True when a parameter's EXP/FS/bypass controller can be authored here:
+   * an offline draft, or a connected pedal with the active preset loaded. */
+  canAssignController: boolean;
   /** This preset can be edited in the page right now (drafts only). */
   editable: boolean;
   /** Hint shown above the parameter controls. */
@@ -97,6 +100,7 @@ export default function PresetView({
   busy,
   dirty,
   offline,
+  canAssignController,
   editable,
   editHint,
   onEditParam,
@@ -695,7 +699,7 @@ export default function PresetView({
                 onSetParamController(blockIndex, paramIndex, controller)
             : undefined
         }
-        offline={offline}
+        canAssignController={canAssignController}
         onSetBlockEnabled={
           onSetBlockEnabled && blockIndex !== null
             ? (enabled) => onSetBlockEnabled(blockIndex, enabled)

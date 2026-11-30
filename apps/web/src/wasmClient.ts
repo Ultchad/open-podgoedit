@@ -117,6 +117,7 @@ export {
   BypassAssignFlow,
   BypassFlow,
   ChainWriteFlow,
+  ControllerAssignFlow,
   ControllerRemoveFlow,
   ModelWriteFlow,
   ParamWriteFlow,

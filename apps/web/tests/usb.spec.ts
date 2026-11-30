@@ -561,11 +561,16 @@ function fakeWebUsb({
       __podgoChain?: number;
       __podgoSnapshots?: Array<LooseCommand>;
     };
-    // Snapshot commands (op 88/89/98/37) answer status 0 and are recorded for
-    // the assertions. They are decoded on their own because their inner keys
-    // (92, 66, 74, 29) are not the ones the generic reader follows.
+    // Snapshot, bypass-assign and controller-remove commands (op 88/89/98/37,
+    // op 56, op 36) answer status 0 and are recorded for the assertions. They
+    // are decoded on their own because their inner keys (92, 66, 74, 29, 102)
+    // are not the ones the generic reader follows.
     const loose = looseCommand(request);
-    if (loose && loose.op !== null && [88, 89, 98, 37].includes(loose.op)) {
+    if (
+      loose &&
+      loose.op !== null &&
+      [37, 36, 56, 88, 89, 98].includes(loose.op)
+    ) {
       (store.__podgoSnapshots ??= []).push(loose);
       return framedWriteAck(request, statusBody(loose.tx ?? 0));
     }
@@ -3694,8 +3699,9 @@ test('recalls, renames and colours snapshots on the pedal', async ({ page }) => 
   );
 
   // Select the first processing block, then assign its first parameter to the
-  // Snapshots controller: op 37. On a live preset only Snapshots is enabled in
-  // the controller menu; EXP/FS appear disabled.
+  // Snapshots controller: op 37. EXP/FS are also live-assignable now (op 37
+  // with their wire numbers, removal via op 36), so the menu is not restricted
+  // to Snapshots on a connected preset.
   await page.locator('.block-tile').first().click();
   const controller = page.locator('.param-controller').first();
   await expect(controller).toBeVisible();
@@ -3703,10 +3709,10 @@ test('recalls, renames and colours snapshots on the pedal', async ({ page }) => 
   const controllerMenu = page.getByRole('menu', { name: /Controller for/ });
   await expect(
     controllerMenu.getByRole('menuitem', { name: /EXP 1/ }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   await expect(
     controllerMenu.getByRole('menuitem', { name: /FS 1/ }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   await controllerMenu
     .getByRole('menuitem', { name: /^Snapshots/ })
     .click();
@@ -3744,4 +3750,120 @@ test('recalls, renames and colours snapshots on the pedal', async ({ page }) => 
   };
   expect(stored[100]).toBe(71);
   expect(errors).toEqual([]);
+});
+
+test('assigns and removes an FS controller on a connected preset (op 37/36)', async ({
+  page,
+}) => {
+  const fixture = smallSetlist(['Lead A', 'Lead B']);
+  const preset = readFileSync(
+    new URL('../public/fixtures/spec02_obj22_blob.bin', import.meta.url),
+  ).toString('base64');
+  await page.addInitScript(fakeWebUsb, { fixture, preset });
+
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  await openDevTools(page);
+  await page.locator('#connect').click();
+  await expect(page.locator('.device-card .badge')).toHaveText(
+    /POD Go \(fake\)/,
+  );
+  await expect(page.locator('.readonly-chip')).toHaveText('draft');
+
+  // Select the first processing block; its first parameter opens a controller
+  // menu where FS/EXP are now live-assignable.
+  await page.locator('.block-tile').first().click();
+  const controller = page.locator('.param-controller').first();
+  await controller.click();
+  await page
+    .getByRole('menu', { name: /Controller for/ })
+    .getByRole('menuitem', { name: 'FS 3' })
+    .click();
+  await expect(page.locator('.report.log')).toContainText(
+    'follows FS3 (operation 37',
+  );
+
+  // Remove the assignment: op 36.
+  await controller.click();
+  await page
+    .getByRole('menu', { name: /Controller for/ })
+    .getByRole('menuitem', { name: 'None' })
+    .click();
+  await expect(page.locator('.report.log')).toContainText(
+    'operation 36',
+  );
+
+  const commands = await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __podgoSnapshots?: LooseCommand[] })
+            .__podgoSnapshots?.length ?? 0,
+      ),
+    )
+    .toBe(2);
+  void commands;
+  const records = await page.evaluate(
+    () =>
+      (window as unknown as { __podgoSnapshots?: LooseCommand[] })
+        .__podgoSnapshots ?? [],
+  );
+  expect(records.map((record) => record.op)).toEqual([37, 36]);
+  // FS 3 is wire controller 5 on op 37; raw chain index is one-based (block 0 -> 1).
+  expect(records[0].fields[74]).toBe(5);
+  expect(records[0].fields[98]).toBe(1);
+  expect(records[1].fields[98]).toBe(1);
+  expect(records[1].fields[28]).toBe(0);
+});
+
+test('assigns a bypass footswitch on a connected preset (op 56)', async ({
+  page,
+}) => {
+  const fixture = smallSetlist(['Lead A', 'Lead B']);
+  const preset = readFileSync(
+    new URL('../public/fixtures/spec02_obj22_blob.bin', import.meta.url),
+  ).toString('base64');
+  await page.addInitScript(fakeWebUsb, { fixture, preset });
+
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  await openDevTools(page);
+  await page.locator('#connect').click();
+  await expect(page.locator('.device-card .badge')).toHaveText(
+    /POD Go \(fake\)/,
+  );
+
+  // Pick a block with no pre-set bypass (Tube Drive at index 2) and move its
+  // bypass to FS 1 (group 0, 0-based).
+  await page.locator('.block-tile').nth(2).click();
+  const bypass = page.getByRole('button', { name: 'Bypass footswitch' });
+  await bypass.click();
+  await page
+    .getByRole('menu', { name: 'Bypass footswitch' })
+    .getByRole('menuitem', { name: /^FS1/ })
+    .click();
+  await expect(bypass).toHaveText('FS1');
+  await expect(page.locator('.report.log')).toContainText(
+    'FS1 sent to the pedal (not stored)',
+  );
+
+  const commands = await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __podgoSnapshots?: LooseCommand[] })
+            .__podgoSnapshots?.length ?? 0,
+      ),
+    )
+    .toBe(1);
+  void commands;
+  const records = await page.evaluate(
+    () =>
+      (window as unknown as { __podgoSnapshots?: LooseCommand[] })
+        .__podgoSnapshots ?? [],
+  );
+  expect(records[0].op).toBe(56);
+  // Raw chain index is one-based; block index 2 -> raw 3. Group 0 = FS1.
+  expect(records[0].fields[98]).toBe(3);
+  expect(records[0].fields[102]).toBe(0);
 });
