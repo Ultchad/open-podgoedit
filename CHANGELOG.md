@@ -31,6 +31,19 @@ semantic versioning once it reaches 1.0.
   controller and is offline-only: no captured op-31/33 write is sent yet.
   FS7/FS8 need the pedal's EXP 2 FS7/8 global setting; see the manual test
   §2.8 and `docs/protocol/presets.md`.
+- **Match the factory default for "New Preset".** The built-in preset that
+  seeds a new User slot now reproduces the official POD Go 2.50 factory
+  default (read from the captured `default_preset.pgp`): the Volume → Fassel →
+  FX Loop → US Double Nrm → 2x12 Double C12N → Parametric chain with EXP2 on
+  the Volume and EXP1 on the Fassel, the four stock bypass entries
+  (EXP Toe on Volume/Fassel, FS2 on the FX Loop, FS1 on the Parametric) and its
+  snapshot layout. The app's own "New Preset" matches what the pedal ships.
+- **Move keeps a parameter-controller assignment glued to its block.** A new
+  capture (`podgo-move-effect_2.pcapng`, 2026-11-30) shows the official editor
+  rewrites a controller definition's inner target key (raw chain index 5)
+  when its block is dragged. `move_chain_entry` now remaps that too, verified
+  byte-for-byte against four consecutive op-21 uploads (fixtures
+  `op21_move_capture_2_{a,b,c,d}.bin`).
 
 ## [0.4.0] - 2026-11-27
 

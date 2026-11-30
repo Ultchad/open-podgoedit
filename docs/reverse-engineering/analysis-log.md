@@ -598,3 +598,40 @@ output is invented; unavailable tools are recorded as limitations.
   which stays offline-only until a capture and hardware pass.
 - **Next:** capture the official editor assigning a block to a footswitch (op
   31/33) and a parameter to FS, then enable live writes with a hardware test.
+
+## 2026-11-30 — capture: move remaps the controller target; factory default read
+
+- **Tool:** Python stdlib pcapng/MessagePack readers in `tools/podgo-capture.py`,
+  `op21` stream extractor
+- **Input:** `reverse/exports/podgo-move-effect_2.pcapng` (4 op-21 whole-chain
+  uploads), `reverse/exports/podgo-assign-footswitch.pcapng` (op 56/33/36/37/
+  34/31), `reverse/exports/default_preset.pgp` (official v2.50 factory default)
+- **Action:** decode each write frame and re-assemble the four op-21 blobs;
+  compare them against `podgo-domain::move_chain_entry`; parse the factory
+  default document
+- **Result:**
+  - Move sequence amp `5 → 4 → 9 → 2` (raw). The first three uploads reproduce
+    byte-for-byte once the splice, snapshot enables, footswitch targets,
+    `body[6][98]` selection and the offset table are handled; the fourth differs
+    only in one byte — a controller definition's inner key **5**
+    (`body[4][slot][*][1][5]`), which the editor rewrote from `2` to `3` when the
+    target block moved from raw slot 2 to a swap that lands at 3. This resolves
+    the previously unknown inner key 5 as the **target block's raw chain index**.
+    Added `CTLD_TARGET = 5`, `ControllerAssignment.target`, and remap logic in
+    `move_chain_entry`; new golden fixtures `op21_move_capture_2_{a,b,c,d}.bin`.
+  - The factory default (`default_preset.pgp`, POD Go Edit 2.50) chain is
+    Volume → Fassel → (empty) → FXLoop → US Double Nrm → 2x12 Double C12N →
+    Parametric, with EXP2 on the Volume peda and EXP1 on the Fassel, bypass
+    entries `@fs_index` 9 (EXP Toe) on block0/1, 2 (FS2) on block4, 1 (FS1) on
+    block7, snapshot0 valid, and no `tone.meta`. This became the app's built-in
+    "New Preset" (`apps/web/src/defaultPreset.ts`).
+- **Interpretation:** a chain drag rewrites every reference, including the
+  controller definition's target index; leaving it behind was the only byte
+  difference. The reference implementation's "controller target is role-bound"
+  note is superseded by direct observation. The factory default is now the
+  base for new presets, offline and exported.
+- **Confidence:** `C` for the controller-target remap (byte-for-byte goldens);
+  `C` for the factory default structure (read from the official export).
+- **Next:** add op 56/36 protocol encoders and wasm flows for live bypass
+  assign and controller removal, capture-backed and hardware-validated, then
+  enable live assignment; keep the 0.5.0 milestone.
