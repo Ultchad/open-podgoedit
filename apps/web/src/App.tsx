@@ -115,6 +115,7 @@ import {
   type EditBackup,
   type EditPreset,
 } from './podgoEdit';
+import { buildZip } from './zip';
 import { createDefaultPreset } from './defaultPreset';
 import {
   checkShellBridge,
@@ -4497,6 +4498,44 @@ export default function App() {
     });
   }
 
+  /**
+   * Download the selected offline User presets as a playlist: one `.pgp` per
+   * preset, bundled in a single `.zip`.
+   */
+  function exportPlaylist(slots: number[]): void {
+    const entries = slots
+      .map((slot) => localDocs[localKey(1, slot)])
+      .filter((preset): preset is EditPreset => Boolean(preset));
+    if (entries.length === 0) {
+      setSaveNotice({
+        kind: 'error',
+        text: 'Choose at least one preset to export to the playlist.',
+      });
+      return;
+    }
+    const files = entries.map((preset) => {
+      const text = serializePgp(preset);
+      return {
+        name: presetFileName(preset.name),
+        data: new TextEncoder().encode(text),
+      };
+    });
+    const zip = buildZip(files);
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadBytes(zip, `playlist-${stamp}.zip`, 'application/zip');
+    const total = files.reduce((sum, file) => sum + file.data.length, 0);
+    setSaveNotice({
+      kind: 'info',
+      text: `Exported ${files.length} preset(s) as a playlist (${
+        (zip.length / 1024).toFixed(1)
+      } kB).`,
+    });
+    appendLog(
+      `Playlist export: ${files.length} preset(s), ${total} B, ` +
+        'one .pgp per preset in a single .zip; POD Go Edit keeps unknown fields.',
+    );
+  }
+
   /** Export one slot's offline document, when it has one. */
   function exportSlot(kind: SetlistKind, slot: number): void {
     if (workingSlot?.setlist === kind && workingSlot.slot === slot && workingDoc) {
@@ -6785,6 +6824,14 @@ export default function App() {
         onExportWorkingPreset={exportWorkingPreset}
         onExportFullBackup={() => void backupToFile(null)}
         onExportUserLibrary={() => void backupUserLibrary()}
+        playlistPresets={
+          setlists[1]
+            ? setlists[1]
+                .filter((entry) => Boolean(localDocs[localKey(1, entry.slot)]))
+                .map((entry) => ({ slot: entry.slot, name: entry.name }))
+            : []
+        }
+        onExportPlaylist={exportPlaylist}
       />
 
       <PresetActionsDialog
