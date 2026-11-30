@@ -9,7 +9,7 @@
 // in that menu swaps with another slot, so no drag gesture is needed. On a
 // phone the whole librarian is an off-canvas drawer, opened from the header.
 
-import { Fragment } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 
 import { slotLabel } from '../catalog';
 import type { SetlistEntry } from '../types';
@@ -67,6 +67,39 @@ export default function PresetList({
   const entries = setlists[activeSetlist];
   const user = activeSetlist === 1;
 
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // When the active preset changes (e.g. right after the pedal connects, or
+  // the user loads a preset), bring it into view and centre it in the list so
+  // the currently-loaded name is never hidden behind the edge of the drawer.
+  useEffect(() => {
+    const container = listRef.current;
+    if (!container || loadedSetlist !== activeSetlist || loadedSlot === null) {
+      return;
+    }
+    const active = container.querySelector<HTMLElement>(
+      `[data-slot="${loadedSlot}"]`,
+    );
+    if (!active) {
+      return;
+    }
+    // Measure in viewport coordinates so we are independent of where the
+    // list's offset-parent is: the row's position inside the visible strip is
+    // `activeRect.top - containerRect.top` (negative once scrolled past it).
+    const containerRect = container.getBoundingClientRect();
+    const activeRect = active.getBoundingClientRect();
+    const rowInViewport = activeRect.top - containerRect.top;
+    const contentCenter =
+      container.scrollTop + rowInViewport + activeRect.height / 2;
+    // Desired scrollTop so the row sits in the middle of the visible area.
+    const target = contentCenter - container.clientHeight / 2;
+    // Never scroll past the ends: a row near the top clamps to the top edge
+    // (can't be centred), and a row near the bottom stops at the last line.
+    const maxScroll = container.scrollHeight - container.clientHeight;
+    const clamped = Math.max(0, Math.min(target, Math.max(0, maxScroll)));
+    container.scrollTo({ top: clamped, behavior: 'smooth' });
+  }, [activeSetlist, loadedSetlist, loadedSlot]);
+
   return (
     <aside
       className={`librarian${open ? ' is-open' : ''}`}
@@ -118,6 +151,7 @@ export default function PresetList({
         </p>
       ) : (
         <div
+          ref={listRef}
           className="preset-list"
           role="listbox"
           aria-label={`${NAMES[activeSetlist]} presets`}
