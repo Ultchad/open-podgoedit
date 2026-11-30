@@ -2511,6 +2511,26 @@ dl.save-backup-info dd {
   font-size: 0.76rem;
 }
 
+/* Input-stage input-type selector (op 42) in the block inspector. */
+.input-type {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.4rem;
+  margin: 0.1rem 0.4rem 0.2rem;
+  font-size: 0.8rem;
+}
+.input-type select {
+  padding: 0.2rem 0.35rem;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.78rem;
+}
+
 @media (max-width: 860px) {
   .app-bar {
     align-items: flex-start;

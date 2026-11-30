@@ -48,8 +48,10 @@ import {
   writeBypass,
   writeBypassAssign,
   writeChain,
+  writeInputType,
   writeModel,
   writeParam,
+  writeParamBool,
 } from './usb/write';
 import type {
   BackupVerify,
@@ -61,6 +63,7 @@ import type {
 } from './types';
 import {
   canSwapModel,
+  IO_PARAMS,
   modelById,
   modelDefaultParams,
   paramAt,
@@ -68,6 +71,7 @@ import {
   slotLabel,
   wireIdOf,
 } from './catalog';
+import type { IoKind } from './catalog';
 import PresetList from './components/PresetList';
 import PresetView from './components/PresetView';
 import BackupRestoreDialog from './components/BackupRestoreDialog';
@@ -97,6 +101,7 @@ import {
   setImportedModel,
   setImportedName,
   setImportedParam,
+  setImportedIoParam,
   setImportedSnapshot,
   setImportedControllerAssignment,
   setImportedFootswitchAssignment,
@@ -2636,11 +2641,19 @@ export default function App() {
     value: number,
   ): void {
     const entry = structure?.chain.find((item) => item.slot === block);
+    const io: IoKind | null =
+      entry?.kind === 'input'
+        ? 'input'
+        : entry?.kind === 'output'
+          ? 'output'
+          : null;
     const model =
       entry && (entry.kind === 'block' || entry.kind === 'looper')
         ? modelById(entry.modelId)
         : null;
-    const param = paramAt(model, paramIndex);
+    const param = io
+      ? (IO_PARAMS[io][paramIndex] ?? null)
+      : paramAt(model, paramIndex);
     if (!param) {
       return;
     }
@@ -2655,39 +2668,59 @@ export default function App() {
     }
     pushHistory('the parameter edit');
     if (workingDoc) {
-      const snapshotIndex = structure?.currentSnapshot ?? 0;
-      if (
-        hasImportedSnapshotParam(
+      if (io) {
+        setImportedIoParam(
           workingDoc,
-          snapshotIndex,
-          block - 1,
+          io,
           param.n,
-        )
-      ) {
-        setImportedSnapshotParam(
-          workingDoc,
-          snapshotIndex,
-          block - 1,
-          param.n,
-          value,
+          param.k === 'bool' ? value === 1 : value,
         );
+      } else {
+        // Only processing blocks carry snapshot params.
+        const snapshotIndex = structure?.currentSnapshot ?? 0;
+        if (
+          hasImportedSnapshotParam(
+            workingDoc,
+            snapshotIndex,
+            block - 1,
+            param.n,
+          )
+        ) {
+          setImportedSnapshotParam(
+            workingDoc,
+            snapshotIndex,
+            block - 1,
+            param.n,
+            value,
+          );
+        }
+        setImportedParam(workingDoc, block - 1, param.n, value);
       }
-      setImportedParam(workingDoc, block - 1, param.n, value);
       setWorkingDoc({ ...workingDoc });
     } else if (activePresetLoaded && connected) {
-      if (connectionRef.current) {
-        // Armed: op 30 reaches the pedal now, so the change is audible while
-        // the user keeps turning the knob. Save (op 71) is what stores it.
-        const connection = connectionRef.current;
+      const connection = connectionRef.current;
+      if (connection) {
+        const ioLabel = io === 'input' ? 'Input' : io === 'output' ? 'Output' : null;
+        // The pedal addresses the output by its last raw chain index.
+        const rawBlock =
+          io === 'output'
+            ? (structure ? structure.chain.length - 1 : 1)
+            : block;
         queueLiveWrite(
           `${block}:${paramIndex}`,
-          `${model?.display ?? 'Block'} · ${param.n} = ${value} (live, not stored)`,
+          `${ioLabel ?? model?.display ?? 'Block'} · ${param.n} = ${value} (live, not stored)`,
           () =>
-            writeParam(
-              connection,
-              { block, param: paramIndex, value },
-              reportProgress,
-            ),
+            param.k === 'bool'
+              ? writeParamBool(
+                  connection,
+                  { block: rawBlock, param: paramIndex, value: value === 1 },
+                  reportProgress,
+                )
+              : writeParam(
+                  connection,
+                  { block: rawBlock, param: paramIndex, value },
+                  reportProgress,
+                ),
         );
       } else {
         // Not armed: keep the change in the page and let Save apply it after
@@ -6596,6 +6629,19 @@ export default function App() {
               }
               onMoveBlock={workingDoc || connected ? moveBlock : undefined}
               canMoveLive={featureMove && connected && activePresetLoaded}
+              onSetInputType={
+                connected && activePresetLoaded && !workingDoc
+                  ? (index) => {
+                      const connection = connectionRef.current;
+                      if (!connection) {
+                        return;
+                      }
+                      queueLiveWrite(`input-type`, `input type ${index}`, () =>
+                        writeInputType(connection, { index }, reportProgress),
+                      );
+                    }
+                  : undefined
+              }
               onSelectSnapshot={selectSnapshot}
               onRenameSnapshot={renameSnapshot}
               onSetSnapshotLedColor={setSnapshotLedColor}

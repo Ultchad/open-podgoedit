@@ -16,7 +16,9 @@ import {
   ChainWriteFlow,
   ControllerAssignFlow,
   ControllerRemoveFlow,
+  InputTypeFlow,
   ModelWriteFlow,
+  ParamBoolFlow,
   ParamWriteFlow,
   RecallFlow,
   RemoveEffectFlow,
@@ -638,6 +640,48 @@ export async function focusBlock(
     device,
     () => new BlockFocusFlow(request.block, (transactionCounter += 1)),
     `Sélection du block ${request.block}`,
+    onProgress,
+  );
+}
+
+/**
+ * Set the input stage's discrete input type (operation 42).
+ *
+ * `index` is the capture's input-type index (`1` Guitar+Wireless, `2` Guitar,
+ * `4` Wireless, `3` USB 3/4 — inferred from the 2026-11-30 capture). ITM: not
+ * yet hardware-validated.
+ */
+export async function writeInputType(
+  device: PodgoConnection,
+  request: { index: number },
+  onProgress?: (message: string) => void,
+): Promise<WriteResult> {
+  return driveWriteFlow(
+    device,
+    () => new InputTypeFlow(0, request.index, (transactionCounter += 1)),
+    'Type d’entrée',
+    onProgress,
+  );
+}
+
+/**
+ * Set one boolean parameter (operation 30), e.g. the input stage's Input Gate.
+ */
+export async function writeParamBool(
+  device: PodgoConnection,
+  request: { block: number; param: number; value: boolean },
+  onProgress?: (message: string) => void,
+): Promise<WriteResult> {
+  return driveWriteFlow(
+    device,
+    () =>
+      new ParamBoolFlow(
+        request.block,
+        request.param,
+        request.value,
+        (transactionCounter += 1),
+      ),
+    'Interrupteur',
     onProgress,
   );
 }

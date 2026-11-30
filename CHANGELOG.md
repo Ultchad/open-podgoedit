@@ -6,6 +6,16 @@ semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+- **Input/output stage parameters are editable.** The Input (Threshold, Decay,
+  **Input Gate** on/off) and Output (**Pan**, **Level**) stage parameters are
+  now editable, live on a connected pedal (op 30 on raw block **0** for the
+  input and the last raw index for the output) and in an offline copy
+  (writes `dsp0.input` / `dsp0.output`). Backed by the 2026-11-30
+  `podgo-input-parameter.pcapng` / `podgo-output-parameter.pcapng` captures.
+- **Input-type selector (op 42).** On a connected pedal's input stage, a new
+  **Input type** selector sends op 42 `{98: 0, 51: <index>}` to switch
+  Guitar + Wireless / Guitar / Wireless / USB 3/4 (index mapping inferred from
+  the capture). ITM: not yet hardware-validated.
 - **Feature in Deployment section.** Developer tools now has a **Feature in
   Deployment** panel (off by default, persisted) with two toggles for
   camera-captured, not-yet-hardware-vetted live writes: **Effect displacement**

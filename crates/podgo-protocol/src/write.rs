@@ -151,6 +151,41 @@ pub fn encode_set_param(
     build_write_command(&body_bytes, seq, cursor)
 }
 
+/// Build a boolean `set_param` write frame (operation 30).
+///
+/// Same envelope as [`encode_set_param`] but key `119` is a MessagePack bool
+/// (`c3`/`c2`), used for the input stage's Input Gate (`podgo-input-parameter.
+/// pcapng`, 2026-11-30).
+///
+/// # Errors
+///
+/// Returns a MessagePack error when encoding fails.
+pub fn encode_set_param_bool(
+    block: u32,
+    param: u32,
+    value: bool,
+    transaction: u64,
+    seq: u8,
+    cursor: u32,
+) -> Result<Vec<u8>, ProtocolError> {
+    let body = Value::map(vec![
+        (Value::uint(102), Value::uint(transaction)),
+        (Value::uint(100), Value::uint(OP_SET_PARAM)),
+        (
+            Value::uint(101),
+            Value::map(vec![
+                (Value::uint(98), Value::uint(u64::from(block))),
+                (Value::uint(29), Value::Bool(true)),
+                (Value::uint(26), Value::uint(0)),
+                (Value::uint(28), Value::uint(u64::from(param))),
+                (Value::uint(119), Value::Bool(value)),
+            ]),
+        ),
+    ]);
+    let body_bytes = msgpack::encode(&body)?;
+    build_write_command(&body_bytes, seq, cursor)
+}
+
 /// Build a `set_model` write frame (operation 40).
 ///
 /// Body: `{102: transaction, 100: 40, 101: {98: block, 100: {23:
@@ -318,6 +353,17 @@ pub const OP_REMOVE_EFFECT_COMMIT: u64 = 78;
 /// same `{98: block}` — selecting a block and confirming a removal both just
 /// focus that slot.
 pub const OP_BLOCK_FOCUS: u64 = 78;
+
+/// Set the input stage's input type (operation 42).
+///
+/// Captured in `podgo-input-parameter.pcapng` (2026-11-30) as
+/// `{102: txn, 100: 42, 101: {98: 0, 51: <index>}}` while the user cycled
+/// Guitar+Wireless → Guitar → Wireless → USB 3/4 → Guitar+Wireless, with the
+/// pedal echoing an op-27 `{98, 51}`. Key `51` is the discrete input-type
+/// index (`1`, `2`, `4`, `3` in the captured cycle; the exact label pairing is
+/// inferred from the click order — `1` Guitar+Wireless, `2` Guitar, `4`
+/// Wireless, `3` USB 3/4). ITM: not hardware-validated.
+pub const OP_INPUT_TYPE: u64 = 42;
 
 /// Upload a whole chain (operation 21).
 ///
@@ -769,6 +815,34 @@ pub fn encode_block_focus(
     encode_snapshot_body(
         OP_BLOCK_FOCUS,
         vec![(Value::uint(98), Value::uint(u64::from(block)))],
+        transaction,
+        seq,
+        cursor,
+    )
+}
+
+/// Build an input-type selection frame (operation 42).
+///
+/// Sets the input stage's discrete input type (`{98: 0, 51: index}`). The
+/// index-to-label mapping is inferred from the 2026-11-30 capture. This is an
+/// ITM write (not hardware-validated from this build).
+///
+/// # Errors
+///
+/// Returns a MessagePack error when encoding fails.
+pub fn encode_input_type(
+    block: u32,
+    index: u32,
+    transaction: u64,
+    seq: u8,
+    cursor: u32,
+) -> Result<Vec<u8>, ProtocolError> {
+    encode_snapshot_body(
+        OP_INPUT_TYPE,
+        vec![
+            (Value::uint(98), Value::uint(u64::from(block))),
+            (Value::uint(51), Value::uint(u64::from(index))),
+        ],
         transaction,
         seq,
         cursor,
@@ -1378,6 +1452,28 @@ mod tests {
             Some(0)
         );
         assert_eq!(OP_BLOCK_FOCUS, OP_REMOVE_EFFECT_COMMIT);
+    }
+
+    #[test]
+    fn input_type_and_bool_param_match_the_captured_bodies() {
+        // op 42 `{98: 0, 51: 1}` from `podgo-input-parameter.pcapng` (Guitar+Wireless).
+        let frame = encode_input_type(0, 1, 1183, 0x5e, 0x2d46).unwrap();
+        let parsed = Frame::parse(&frame).unwrap();
+        let (value, _) = msgpack::decode_prefix(crate::open::payload(&parsed).unwrap()).unwrap();
+        assert_eq!(value.get_u64(100).unwrap().as_u64(), Some(OP_INPUT_TYPE));
+        let inner = value.get_u64(101).unwrap();
+        assert_eq!(inner.get_u64(98).unwrap().as_u64(), Some(0));
+        assert_eq!(inner.get_u64(51).unwrap().as_u64(), Some(1));
+
+        // op 30 bool Input Gate `{98: 0, 28: 0, 119: true}`.
+        let frame = encode_set_param_bool(0, 0, true, 1010, 0x5e, 0x2d46).unwrap();
+        let parsed = Frame::parse(&frame).unwrap();
+        let (value, _) = msgpack::decode_prefix(crate::open::payload(&parsed).unwrap()).unwrap();
+        assert_eq!(value.get_u64(100).unwrap().as_u64(), Some(30));
+        let inner = value.get_u64(101).unwrap();
+        assert_eq!(inner.get_u64(98).unwrap().as_u64(), Some(0));
+        assert_eq!(inner.get_u64(28).unwrap().as_u64(), Some(0));
+        assert_eq!(inner.get_u64(119).unwrap().as_bool(), Some(true));
     }
 
     #[test]
