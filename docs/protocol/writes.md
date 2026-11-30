@@ -22,12 +22,16 @@ This page documents the writes this build performs:
   (`{98, 29, 26, 28}`), both reproduced from `podgo-assign-footswitch.pcapng`
   (2026-11-30). Op 37 also gained `encode_param_controller`, so FS/EXP
   controller numbers (`74: 1/2/3–8/11`) are expressible alongside Snapshots.
-  All three are unit-tested against the captured bodies but are **itm — not yet
-  hardware-validated** from this build, so the live UI stays gated until a
-  pedal pass. The editor prefaces an op 56 with an op-33 group query and the
-  pedal confirms assign/remove with op-31/33 notifications, so a hardware pass
-  must validate the *sequence* and not just the single frame, before we enable
-  live bypass/controller assignment.
+  The three are unit-tested against the captured bodies but are **itm — not yet
+  hardware-validated** from this build. The captured sequence is: an optional
+  **op-33 group query** (`{102: group}`) reads which blocks sit on a switch; the
+  editor then sends **op 56** (`{98 block, 102 group}`) to assign, and the pedal
+  confirms with an **op-31 notification** (`{98, 70: group, 79}`) — `70` matches
+  op 56's `102`, so op 56 is the actual assign write. bypass **removal** has no
+  captured write in the available files (op-31/33 are notifications, not
+  commands), so live removal stays gated until a hardware pass captures it.
+  Live **assign** (op 56) and controller **remove** (op 36) are enabled but
+  flagged as unvalidated pending a pedal pass.
 - **Full backup and restore (`.pgbak` + operation 5)** — read both setlists
   and every non-empty slot into a self-checking container, then stream the raw
   bodies back. The restore frame layout comes from
