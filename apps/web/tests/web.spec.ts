@@ -47,11 +47,12 @@ test('loads factory names and a default User preset offline', async ({
   await expect(first).toContainText('01A');
   await expect(first).toContainText('New Preset');
 
-  // The default preset has an amp and a cab, rendered from the catalog.
+  // The default preset is the factory layout rendered from the catalog.
   const blocks = page.locator('.block-tile');
   await expect(blocks).toHaveCount(10);
-  await expect(blocks.nth(0)).toContainText('G Cougar 800');
-  await expect(blocks.nth(1)).toContainText('4x10 Ampeg HLF');
+  await expect(blocks.nth(0)).toContainText('Volume');
+  await expect(blocks.nth(5)).toContainText('US Double Nrm');
+  await expect(blocks.nth(6)).toContainText('2x12 Double C12N');
 
   // Factory names come from the bundled setlist capture; bodies do not.
   await page.getByRole('tab', { name: /^Factory/ }).click();
@@ -114,12 +115,14 @@ test('edits a draft with the slider and value field, then exports', async ({
   await expect(page.locator('.readonly-chip')).toHaveText('offline');
   await expect(page.locator('#param-input-0')).toHaveCount(0);
 
-  // The first block is the amp; drag the Drive bar (keyboard here, same path).
+  // Select the amp block (US Double Nrm at raw slot 5); drag the Drive bar
+  // (keyboard here, same path).
+  await page.locator('.block-tile').nth(5).click();
   const slider = page.locator('#param-slider-0');
-  await expect(slider).toHaveValue('4');
+  await expect(slider).toHaveValue('4.5');
   await slider.focus();
   await slider.press('ArrowRight');
-  await expect(page.locator('#param-value-0')).toHaveText('4.1');
+  await expect(page.locator('#param-value-0')).toHaveText('4.6');
 
   // Clicking the value at the right end opens an inline number field.
   await page.locator('#param-value-0').click();
@@ -149,7 +152,7 @@ test('edits a draft with the slider and value field, then exports', async ({
   const path = await file.path();
   const doc = JSON.parse(await readFile(path!, 'utf8'));
   expect(doc.schema).toBe('L6Preset');
-  expect(doc.data.tone.dsp0.block0.Drive).toBeCloseTo(0.65, 5);
+  expect(doc.data.tone.dsp0.block5.Drive).toBeCloseTo(0.65, 5);
   await expect(page.locator('.readonly-chip')).toHaveText('offline');
 });
 
@@ -159,41 +162,42 @@ test('undoes and redoes parameter edits with the keyboard', async ({
   await page.goto('/');
   await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
 
-  // One draft edit: Drive 4.0 → 4.1.
+  // Select the amp block (US Double Nrm); one draft edit: Drive 4.5 → 4.6.
+  await page.locator('.block-tile').nth(5).click();
   const slider = page.locator('#param-slider-0');
-  await expect(slider).toHaveValue('4');
+  await expect(slider).toHaveValue('4.5');
   await slider.focus();
   await slider.press('ArrowRight');
-  await expect(page.locator('#param-value-0')).toHaveText('4.1');
+  await expect(page.locator('#param-value-0')).toHaveText('4.6');
   await expect(page.locator('#undo-edit')).toBeEnabled();
 
   // Ctrl/Cmd+Z restores the previous value; Shift+Z (and Ctrl+Y) redo it.
   await page.keyboard.press('Control+z');
-  await expect(page.locator('#param-value-0')).toHaveText('4.0');
+  await expect(page.locator('#param-value-0')).toHaveText('4.5');
   await expect(page.locator('#save-notice')).toContainText('Undid the parameter edit');
   await expect(page.locator('#redo-edit')).toBeEnabled();
 
   await page.keyboard.press('Control+Shift+z');
-  await expect(page.locator('#param-value-0')).toHaveText('4.1');
+  await expect(page.locator('#param-value-0')).toHaveText('4.6');
   await expect(page.locator('#save-notice')).toContainText('Redid the parameter edit');
 
   await page.keyboard.press('Control+z');
-  await expect(page.locator('#param-value-0')).toHaveText('4.0');
+  await expect(page.locator('#param-value-0')).toHaveText('4.5');
   await page.keyboard.press('Control+y');
-  await expect(page.locator('#param-value-0')).toHaveText('4.1');
+  await expect(page.locator('#param-value-0')).toHaveText('4.6');
 
   // The toolbar buttons use the same bounded history.
   await page.locator('#undo-edit').click();
-  await expect(page.locator('#param-value-0')).toHaveText('4.0');
+  await expect(page.locator('#param-value-0')).toHaveText('4.5');
   await page.locator('#redo-edit').click();
-  await expect(page.locator('#param-value-0')).toHaveText('4.1');
+  await expect(page.locator('#param-value-0')).toHaveText('4.6');
 
   // Undo must also restore the offline document, not only the rendered
   // structure: export after undoing the last edit writes the old value.
   await page.keyboard.press('Control+z');
   const file = await exportViaMenu(page);
   const doc = JSON.parse(await readFile((await file.path())!, 'utf8'));
-  expect(doc.data.tone.dsp0.block0.Drive).toBeCloseTo(0.4, 5);
+  expect(doc.data.tone.dsp0.block5.Drive).toBeCloseTo(0.45, 5);
 });
 
 test('copies an effect between presets with Ctrl+C and Ctrl+V', async ({
@@ -405,7 +409,8 @@ test('keeps an offline draft when switching to another preset', async ({
   await page.goto('/');
   await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
 
-  // Edit the seed preset, then move to an empty User slot.
+  // Select the amp block, then edit its Drive in the seed preset.
+  await page.locator('.block-tile').nth(5).click();
   await page.locator('#param-value-0').click();
   await page.locator('#param-input-0').fill('6.5');
   await page.locator('#param-input-0').press('Enter');
@@ -418,17 +423,19 @@ test('keeps an offline draft when switching to another preset', async ({
   // Going back restores the draft instead of asking to throw it away.
   await page.locator('.preset-item').nth(0).click();
   await expect(page.locator('.preset-title .preset-slot')).toHaveText('01A');
+  await page.locator('.block-tile').nth(5).click();
   await expect(page.locator('#param-value-0')).toHaveText('6.5');
   await expect(page.locator('.readonly-chip')).toHaveText('unsaved changes');
 
   // Exporting is what commits the draft to the local library.
   const file = await exportViaMenu(page);
   const doc = JSON.parse(await readFile((await file.path())!, 'utf8'));
-  expect(doc.data.tone.dsp0.block0.Drive).toBeCloseTo(0.65, 5);
+  expect(doc.data.tone.dsp0.block5.Drive).toBeCloseTo(0.65, 5);
   await expect(page.locator('.readonly-chip')).toHaveText('offline');
 
   await page.locator('.preset-item').nth(1).click();
   await page.locator('.preset-item').nth(0).click();
+  await page.locator('.block-tile').nth(5).click();
   await expect(page.locator('#param-value-0')).toHaveText('6.5');
   await expect(page.locator('.readonly-chip')).toHaveText('offline');
 });
@@ -505,9 +512,9 @@ test('swaps an amp and loads an effect into an empty slot offline', async ({
   await page.goto('/');
   await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
 
-  // Amp block is the first processing tile; open the model browser.
-  await page.locator('.block-tile').nth(0).click();
-  await expect(page.locator('.inspector-model')).toHaveText('G Cougar 800');
+  // The amp is at raw slot 5 in the factory default; open the model browser.
+  await page.locator('.block-tile').nth(5).click();
+  await expect(page.locator('.inspector-model')).toHaveText('US Double Nrm');
   await page.getByRole('tab', { name: 'Models' }).click();
   await page.locator('.model-search').fill('double');
   const tile = page
@@ -536,8 +543,8 @@ test('swaps an amp and loads an effect into an empty slot offline', async ({
 
   const file = await exportViaMenu(page);
   const doc = JSON.parse(await readFile((await file.path())!, 'utf8'));
-  expect(doc.data.tone.dsp0.block0['@model']).toBe('HD2_AmpUSDoubleNrm');
-  expect(doc.data.tone.dsp0.block0['@type']).toBe(1);
+  expect(doc.data.tone.dsp0.block5['@model']).toBe('HD2_AmpUSDoubleNrm');
+  expect(doc.data.tone.dsp0.block5['@type']).toBe(1);
   expect(doc.data.tone.dsp0.block2['@model']).toBe('HD2_DM4TubeDrive');
   expect(doc.data.tone.dsp0.block2['@type']).toBe(0);
 });
@@ -558,23 +565,27 @@ test('reorders blocks, adds a Wah and marks browser-only presets', async ({
   await page.locator('.chain-end').last().click();
   await expect(page.getByRole('tab', { name: 'Models' })).toBeDisabled();
 
-  // An empty slot accepts a Wah now (one per preset).
+  // The factory default already owns the one Wah a preset may have (Fassel at
+  // slot 1). Clear it via None so an empty slot accepts our Vetta Wah.
   const tiles = page.locator('.block-tile');
-  await tiles.nth(2).click();
+  await tiles.nth(1).click();
+  await page.getByRole('tab', { name: 'Models' }).click();
+  await page.getByRole('tab', { name: 'None' }).click();
+  await page.locator('button.model-tile.is-none').click();
+  await expect(page.locator('.block-tile.is-empty')).toHaveCount(5);
+
+  // Add the Vetta Wah into the freed slot 1 (one Wah per preset).
+  await tiles.nth(1).click();
+  await page.getByRole('tab', { name: 'Models' }).click();
   await page.locator('.category-row button', { hasText: 'Wah' }).click();
   await page.locator('.model-search').fill('vetta');
   await page.locator('button.model-tile', { hasText: 'Vetta Wah' }).click();
   await expect(page.locator('.inspector-model')).toHaveText('Vetta Wah');
 
-  // Drag the cab past the wah: the chain reorders.
-  await tiles.nth(1).dragTo(tiles.nth(2));
-  await expect(tiles.nth(1)).toContainText('Vetta Wah');
-  await expect(tiles.nth(2)).toContainText('4x10 Ampeg');
-
-  // Drag the amp to the fourth slot; its footswitch assignment follows it.
-  await tiles.nth(0).dragTo(tiles.nth(3));
-  await expect(tiles.nth(0)).toContainText('Vetta Wah');
-  await expect(tiles.nth(3)).toContainText('G Cougar');
+  // Drag the Parametric EQ (which owns the FS1 bypass assignment) into slot 3:
+  // the chain reorders and its footswitch entry follows the block.
+  await tiles.nth(7).dragTo(tiles.nth(3));
+  await expect(tiles.nth(3)).toContainText('Parametric');
 
   // A second Wah is refused: the tile is disabled.
   await tiles.nth(4).click();
@@ -587,16 +598,17 @@ test('reorders blocks, adds a Wah and marks browser-only presets', async ({
   const file = await exportViaMenu(page);
   const doc = JSON.parse(await readFile((await file.path())!, 'utf8'));
   const dsp0 = doc.data.tone.dsp0;
-  expect(dsp0.block0['@model']).toBe('HD2_WahVettaWahStereo');
-  expect(dsp0.block0['@position']).toBe(0);
-  expect(dsp0.block1['@model']).toBe('HD2_Cab4x10Rhino');
-  expect(dsp0.block2['@model']).toBeUndefined();
-  expect(dsp0.block2['@position']).toBe(2);
-  expect(dsp0.block3['@model']).toBe('HD2_AmpGCougar800');
+  // The Wah landed in the freed slot 1.
+  expect(dsp0.block1['@model']).toBe('HD2_WahVettaWahStereo');
+  expect(dsp0.block1?.['@position']).toBe(1);
+  // The Parametric EQ moved from slot 7 to slot 3.
+  expect(dsp0.block3['@model']).toBe('HD2_EQ_STATIC_ParametricStereo');
   expect(dsp0.block3['@position']).toBe(3);
-  // The FS1 assignment moved with the amp.
-  expect(doc.data.tone.footswitch.dsp0.block3['@fs_label']).toBe('G Cougar 800');
-  expect(doc.data.tone.footswitch.dsp0.block0).toBeUndefined();
+  // The FS1 bypass assignment moved with the Parametric block.
+  const fs3 = doc.data.tone.footswitch.dsp0.block3;
+  expect(fs3['@fs_index']).toBe(1);
+  expect(fs3['@fs_label']).toBe('Parametric');
+  expect(doc.data.tone.footswitch.dsp0.block7).toBeUndefined();
 });
 
 test('deletes an effect with the right-click Remove, the Delete key and None', async ({
@@ -605,23 +617,24 @@ test('deletes an effect with the right-click Remove, the Delete key and None', a
   await page.goto('/');
   await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
 
-  // The seed preset has an amp (slot 1) and a cab (slot 2).
+  // The seed preset has the factory chain; slot 1 is the disabled Fassel.
   const tiles = page.locator('.block-tile');
   await expect(tiles).toHaveCount(10);
-  await expect(tiles.nth(1)).toContainText('4x10 Ampeg');
+  await expect(tiles.nth(1)).toContainText('Fassel');
 
-  // 1. Right-click Remove on the cab.
+  // 1. Right-click Remove on the Fassel.
   await tiles.nth(1).click({ button: 'right' });
   await page
-    .getByRole('menuitem', { name: /Remove 4x10 Ampeg/ })
+    .getByRole('menuitem', { name: /Remove Fassel/ })
     .click();
   await expect(tiles).toHaveCount(10);
-  await expect(tiles.nth(1)).not.toContainText('4x10 Ampeg');
+  await expect(tiles.nth(1)).not.toContainText('Fassel');
   await expect(page.locator('.preset-title-name')).toHaveClass(/is-unsaved/);
 
-  // The removed slot now shows an empty tile: 9 empty, only the amp remains.
-  await expect(tiles.nth(0)).toContainText('G Cougar 800');
-  await expect(page.locator('.block-tile.is-empty')).toHaveCount(9);
+  // The removed slot shows an empty tile: 5 empty, the rest of the chain stays.
+  await expect(tiles.nth(0)).toContainText('Volume');
+  await expect(tiles.nth(5)).toContainText('US Double Nrm');
+  await expect(page.locator('.block-tile.is-empty')).toHaveCount(5);
 });
 
 test('the Delete key removes the selected effect', async ({ page }) => {
@@ -629,15 +642,15 @@ test('the Delete key removes the selected effect', async ({ page }) => {
   await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
 
   const tiles = page.locator('.block-tile');
-  await expect(tiles.nth(1)).toContainText('4x10 Ampeg');
+  await expect(tiles.nth(1)).toContainText('Fassel');
   await tiles.nth(1).click();
   await expect(tiles.nth(1)).toHaveClass(/is-selected/);
 
   await page.keyboard.press('Delete');
-  // The amp survived; the cab slot is now an empty tile.
-  await expect(tiles.nth(0)).toContainText('G Cougar 800');
-  await expect(page.locator('.block-tile.is-empty')).toHaveCount(9);
-  await expect(tiles.nth(1)).not.toContainText('4x10 Ampeg');
+  // Volume survived; the Fassel slot is now an empty tile.
+  await expect(tiles.nth(0)).toContainText('Volume');
+  await expect(page.locator('.block-tile.is-empty')).toHaveCount(5);
+  await expect(tiles.nth(1)).not.toContainText('Fassel');
   await expect(page.locator('.preset-title-name')).toHaveClass(/is-unsaved/);
 });
 
@@ -667,11 +680,11 @@ test('the None category tab clears the selected effect', async ({ page }) => {
   await none.click();
 
   await expect(page.locator('.block-tile').nth(0)).toContainText(
-    'G Cougar 800',
+    'Volume',
   );
-  await expect(page.locator('.block-tile.is-empty')).toHaveCount(9);
+  await expect(page.locator('.block-tile.is-empty')).toHaveCount(5);
   await expect(page.locator('.block-tile').nth(1)).not.toContainText(
-    '4x10 Ampeg',
+    'Fassel',
   );
   await expect(page.locator('.preset-title-name')).toHaveClass(/is-unsaved/);
 
@@ -734,6 +747,9 @@ test('links to GitHub and edits snapshot bypass, values and LED colours', async 
 
   const chips = page.locator('.snapshot');
   await expect(chips).toHaveCount(4);
+  // Select the amp block (US Double Nrm at raw slot 5); its first parameter,
+  // Drive, is the one the Snapshots controller and snapshot values cover.
+  await page.locator('.block-tile').nth(5).click();
   const ampController = page.locator('.param-controller').first();
 
   // Nothing is controlled yet; the unset button opens a controller menu.
@@ -762,7 +778,7 @@ test('links to GitHub and edits snapshot bypass, values and LED colours', async 
   // Snapshot 2 keeps the amp active and stores Drive = 2, plus a blue LED.
   await chips.nth(1).click();
   await expect(chips.nth(1)).toHaveClass(/is-active/);
-  await expect(page.locator('#param-value-0')).toHaveText('4.0');
+  await expect(page.locator('#param-value-0')).toHaveText('4.5');
   await expect(page.locator('.inspector-state.is-toggle')).toHaveText('active');
   await page.locator('#param-value-0').click();
   const secondDrive = page.locator('#param-input-0');
@@ -781,17 +797,17 @@ test('links to GitHub and edits snapshot bypass, values and LED colours', async 
   const tone = doc.data.tone;
 
   // The Snapshots controller is controller number 10 (ITM for POD Go).
-  expect(tone.controller.dsp0.block0.Drive['@controller']).toBe(10);
+  expect(tone.controller.dsp0.block5.Drive['@controller']).toBe(10);
   // Each snapshot carries its own Drive value.
   expect(
-    tone.snapshot0.controllers.dsp0.block0.Drive['@value'],
+    tone.snapshot0.controllers.dsp0.block5.Drive['@value'],
   ).toBeCloseTo(0.75, 5);
   expect(
-    tone.snapshot1.controllers.dsp0.block0.Drive['@value'],
+    tone.snapshot1.controllers.dsp0.block5.Drive['@value'],
   ).toBeCloseTo(0.2, 5);
   // Bypass is per snapshot; snapshot 2 was seeded from the previous state.
-  expect(tone.snapshot0.blocks.dsp0.block0).toBe(false);
-  expect(tone.snapshot1.blocks.dsp0.block0).toBe(true);
+  expect(tone.snapshot0.blocks.dsp0.block5).toBe(false);
+  expect(tone.snapshot1.blocks.dsp0.block5).toBe(true);
   // The LED palette index is stored as an index, not an RGB value.
   expect(tone.snapshot1['@ledcolor']).toBe(8);
   // Snapshot 1 keeps the default Auto entry (absent in the seeded document).
@@ -806,9 +822,9 @@ test('links to GitHub and edits snapshot bypass, values and LED colours', async 
   await expect(ampController).toHaveAttribute('aria-pressed', 'false');
   const removedFile = await exportViaMenu(page);
   const removed = JSON.parse(await readFile((await removedFile.path())!, 'utf8'));
-  expect(removed.data.tone.controller.dsp0.block0?.Drive).toBeUndefined();
+  expect(removed.data.tone.controller.dsp0.block5?.Drive).toBeUndefined();
   expect(
-    removed.data.tone.snapshot0.controllers.dsp0.block0?.Drive,
+    removed.data.tone.snapshot0.controllers.dsp0.block5?.Drive,
   ).toBeUndefined();
 });
 
@@ -818,7 +834,8 @@ test('assigns a footswitch to a parameter offline and preserves the footswitch m
   await page.goto('/');
   await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
 
-  await page.locator('.block-tile').nth(0).click();
+  // Select the amp block (US Double Nrm at raw slot 5); assign its Drive to FS 3.
+  await page.locator('.block-tile').nth(5).click();
   await expect(page.locator('.param-controller').first()).toHaveAttribute(
     'aria-pressed',
     'false',
@@ -839,16 +856,20 @@ test('assigns a footswitch to a parameter offline and preserves the footswitch m
     await readFile((await file.path())!, 'utf8'),
   ).data.tone;
   // FS 3 is the inferred controller number 5 (3 = FS1 … 8 = FS6).
-  expect(tone.controller.dsp0.block0.Drive['@controller']).toBe(5);
-  expect(tone.controller.dsp0.block0.Drive['@min']).toBe(0);
-  expect(tone.controller.dsp0.block0.Drive['@max']).toBe(1);
+  expect(tone.controller.dsp0.block5.Drive['@controller']).toBe(5);
+  expect(tone.controller.dsp0.block5.Drive['@min']).toBe(0);
+  expect(tone.controller.dsp0.block5.Drive['@max']).toBe(1);
   // The footswitch map is untouched: assigning a parameter controller does not
-  // create, delete or move a bypass-footswitch entry. The amp keeps its FS1
-  // bypass assignment byte-for-byte.
+  // create, delete or move a bypass-footswitch entry. The amp has no bypass
+  // entry of its own, and the Volume block keeps its factory EXP Toe entry
+  // byte-for-byte.
+  expect(tone.footswitch.dsp0.block5).toBeUndefined();
   expect(tone.footswitch.dsp0.block0).toEqual({
-    '@fs_index': 1,
-    '@fs_label': 'G Cougar 800',
+    '@fs_index': 9,
+    '@fs_label': 'Volume Pedal',
     '@fs_enabled': true,
+    '@fs_ledcolor': 65408,
+    '@fs_momentary': false,
   });
 
   // Switch to EXP 2.
@@ -861,7 +882,7 @@ test('assigns a footswitch to a parameter offline and preserves the footswitch m
   const expTone = JSON.parse(
     await readFile((await expFile.path())!, 'utf8'),
   ).data.tone;
-  expect(expTone.controller.dsp0.block0.Drive['@controller']).toBe(2);
+  expect(expTone.controller.dsp0.block5.Drive['@controller']).toBe(2);
 
   // Choose None: the entry disappears.
   await controller.click();
@@ -874,7 +895,7 @@ test('assigns a footswitch to a parameter offline and preserves the footswitch m
   const noneTone = JSON.parse(
     await readFile((await noneFile.path())!, 'utf8'),
   ).data.tone;
-  expect(noneTone.controller.dsp0.block0?.Drive).toBeUndefined();
+  expect(noneTone.controller.dsp0.block5?.Drive).toBeUndefined();
 });
 
 test('assigns an effect to a footswitch offline and lets blocks share a switch', async ({
@@ -883,10 +904,11 @@ test('assigns an effect to a footswitch offline and lets blocks share a switch',
   await page.goto('/');
   await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
 
-  // The default preset already toggles the amp's bypass with FS1.
+  // The default preset toggles the Volume block's bypass with the EXP Toe
+  // switch; reassign it to FS3.
   await page.locator('.block-tile').nth(0).click();
   const ampBypass = page.getByRole('button', { name: 'Bypass footswitch' });
-  await expect(ampBypass).toHaveText('FS1');
+  await expect(ampBypass).toHaveText('EXP Toe');
 
   // Reassign it to FS3; the existing custom label survives.
   await ampBypass.click();
@@ -896,10 +918,10 @@ test('assigns an effect to a footswitch offline and lets blocks share a switch',
     .click();
   await expect(ampBypass).toHaveText('FS3');
 
-  // A second block can share FS3 ("Merge" in the manual).
+  // A second block (the Fassel, also on EXP Toe) can share FS3 ("Merge").
   await page.locator('.block-tile').nth(1).click();
   const cabBypass = page.getByRole('button', { name: 'Bypass footswitch' });
-  await expect(cabBypass).toHaveText('FS');
+  await expect(cabBypass).toHaveText('EXP Toe');
   await cabBypass.click();
   await page
     .getByRole('menu', { name: 'Bypass footswitch' })
@@ -913,9 +935,9 @@ test('assigns an effect to a footswitch offline and lets blocks share a switch',
   ).data.tone;
   expect(tone.footswitch.dsp0.block0['@fs_index']).toBe(3);
   expect(tone.footswitch.dsp0.block0['@fs_enabled']).toBe(true);
-  expect(tone.footswitch.dsp0.block0['@fs_label']).toBe('G Cougar 800');
+  expect(tone.footswitch.dsp0.block0['@fs_label']).toBe('Volume Pedal');
   expect(tone.footswitch.dsp0.block1['@fs_index']).toBe(3);
-  expect(tone.footswitch.dsp0.block1['@fs_label']).toBe('4x10 Rhino');
+  expect(tone.footswitch.dsp0.block1['@fs_label']).toBe('Fassel');
 
   // Clearing one block's assignment leaves the other on the same switch.
   await cabBypass.click();

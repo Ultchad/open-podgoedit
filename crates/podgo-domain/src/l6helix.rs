@@ -121,6 +121,12 @@ pub const CTL_DEF: u64 = 1;
 pub const CTLD_NUM: u64 = 0;
 /// Controller definition: parameter index.
 pub const CTLD_PARAM: u64 = 4;
+/// Controller definition: target block's raw chain index.
+///
+/// `podgo-move-effect_2.pcapng` (2026-11-30) shows this key change from `2` to
+/// `3` when the target block moves from raw slot 2 to 3, so the move has to
+/// remap it with the chain.
+pub const CTLD_TARGET: u64 = 5;
 /// Controller definition: minimum value.
 pub const CTLD_MIN: u64 = 2;
 /// Controller definition: maximum value.
@@ -333,6 +339,48 @@ pub fn move_chain_entry(blob: &[u8], from: usize, to: usize) -> Result<Vec<u8>, 
                         if let Some(value) = node.as_u64() {
                             *node = Value::uint(remap_chain_index(value, from as u64, to as u64));
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    // Controller definitions (`body[4][slot][*][1]`) carry the target block's
+    // raw chain index in inner key 5. `podgo-move-effect_2.pcapng` (2026-11-30)
+    // shows that key change from 2 to 3 when the target block moves from raw
+    // slot 2 to 3, so it is remapped with the chain, not left behind.
+    let controllers = entries
+        .iter_mut()
+        .find(|(key, _)| key.as_u64() == Some(BODY_CONTROLLER))
+        .map(|(_, node)| node);
+    if let Some(Value::Array { items: slots, .. }) = controllers {
+        for slot in slots.iter_mut() {
+            let Value::Array { items, .. } = slot else {
+                continue;
+            };
+            for controller in items.iter_mut() {
+                let Value::Map {
+                    entries: c_entries, ..
+                } = controller
+                else {
+                    continue;
+                };
+                let def = c_entries
+                    .iter_mut()
+                    .find(|(key, _)| key.as_u64() == Some(CTL_DEF))
+                    .map(|(_, node)| node);
+                let Some(Value::Map {
+                    entries: d_entries, ..
+                }) = def
+                else {
+                    continue;
+                };
+                if let Some((_, target)) = d_entries
+                    .iter_mut()
+                    .find(|(key, _)| key.as_u64() == Some(CTLD_TARGET))
+                {
+                    if let Some(value) = target.as_u64() {
+                        *target = Value::uint(remap_chain_index(value, from as u64, to as u64));
                     }
                 }
             }
@@ -629,13 +677,17 @@ impl FootswitchAssignment {
 
 /// A controller assignment (`body[4]`).
 ///
-/// The target block is *not* stored: the reference implementation binds
-/// controller 1 to the wah block and controller 2 to the volume block by role
-/// (see `docs/reverse-engineering/unknowns-and-hypotheses.md`).
+/// Inner key 5 used to be treated as opaque: the reference implementation bound
+/// controller 1 to the wah block and controller 2 to the volume block by role.
+/// `podgo-move-effect_2.pcapng` (2026-11-30) resolves it: when the official
+/// editor moves the target block, key 5 changes with it, so it is the target
+/// block's raw chain index.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ControllerAssignment {
     /// `@controller` number (1 = EXP 1, 2 = EXP 2 in every observed preset).
     pub controller: u64,
+    /// Raw chain index of the target block (inner key 5).
+    pub target: u64,
     /// Parameter index inside the target block.
     pub param_index: u64,
     /// Lower bound of the pedal sweep.
@@ -906,8 +958,13 @@ fn parse_controllers(node: Option<&Value>) -> Vec<ControllerAssignment> {
             ) else {
                 continue;
             };
+            let target = def
+                .get_u64(CTLD_TARGET)
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
             out.push(ControllerAssignment {
                 controller,
+                target,
                 param_index,
                 min: def.get_u64(CTLD_MIN).and_then(Value::as_f64).unwrap_or(0.0),
                 max: def.get_u64(CTLD_MAX).and_then(Value::as_f64).unwrap_or(1.0),
@@ -1016,6 +1073,64 @@ mod tests {
             move_chain_entry(CAPTURED_OP21_SECOND, 10, 4).unwrap(),
             CAPTURED_OP21
         );
+    }
+
+    /// Four consecutive op-21 uploads from `podgo-move-effect_2.pcapng`
+    /// (official editor, fw 2.50, 2026-11-30). The same preset is moved three
+    /// times: raw slot 5 → 4, then 4 → 9, then 9 → 2. The last move is the one
+    /// that pins down the controller definition's inner key 5 as the target
+    /// block's raw chain index: the official body changes it from 2 to 3 while
+    /// moving the block to raw slot 2.
+    const CAPTURED_OP21_2_A: &[u8] = include_bytes!("../../../fixtures/op21_move_capture_2_a.bin");
+    const CAPTURED_OP21_2_B: &[u8] = include_bytes!("../../../fixtures/op21_move_capture_2_b.bin");
+    const CAPTURED_OP21_2_C: &[u8] = include_bytes!("../../../fixtures/op21_move_capture_2_c.bin");
+    const CAPTURED_OP21_2_D: &[u8] = include_bytes!("../../../fixtures/op21_move_capture_2_d.bin");
+
+    #[test]
+    fn move_chain_entry_reproduces_the_second_capture_uploads() {
+        assert_eq!(
+            move_chain_entry(CAPTURED_OP21_2_A, 5, 4).unwrap(),
+            CAPTURED_OP21_2_B
+        );
+        assert_eq!(
+            move_chain_entry(CAPTURED_OP21_2_B, 4, 9).unwrap(),
+            CAPTURED_OP21_2_C
+        );
+        assert_eq!(
+            move_chain_entry(CAPTURED_OP21_2_C, 9, 2).unwrap(),
+            CAPTURED_OP21_2_D
+        );
+        assert_eq!(
+            move_chain_entry(CAPTURED_OP21_2_B, 4, 5).unwrap(),
+            CAPTURED_OP21_2_A
+        );
+    }
+
+    #[test]
+    fn move_chain_entry_remaps_the_controller_target() {
+        let before = Container::parse_preset(CAPTURED_OP21_2_C).unwrap();
+        let moved = move_chain_entry(CAPTURED_OP21_2_C, 9, 2).unwrap();
+        let after = Container::parse_preset(&moved).unwrap();
+        let targets = |preset: &Preset| -> Vec<u64> {
+            preset
+                .controllers
+                .iter()
+                .map(|controller| controller.target)
+                .collect()
+        };
+        assert_eq!(targets(&before), vec![2, 1]);
+        // The official body changes key 5 from 2 to 3; the other controller
+        // already targets raw slot 1, which a move to slot 2 does not shift.
+        assert_eq!(targets(&after), vec![3, 1]);
+        assert_eq!(targets(&after), remap_targets(&before, 9, 2));
+    }
+
+    fn remap_targets(preset: &Preset, from: u64, to: u64) -> Vec<u64> {
+        preset
+            .controllers
+            .iter()
+            .map(|controller| remap_chain_index(controller.target, from, to))
+            .collect()
     }
 
     #[test]
@@ -1128,16 +1243,17 @@ mod tests {
     fn fixture_decodes_controller_assignments() {
         let preset = Container::parse_preset(FIXTURE).unwrap();
         assert_eq!(preset.controllers.len(), 2);
-        // Controller 1 (EXP 1) sweeps parameter 4 (Pedal); controller 2 does
-        // the same on the volume block. The target block is role-bound, not
-        // stored, so it does not appear here.
+        // Controller 1 (EXP 1) sweeps parameter 4 (Pedal) on raw block 2;
+        // controller 2 does the same on raw block 1 (the volume block).
         assert_eq!(preset.controllers[0].controller, 1);
+        assert_eq!(preset.controllers[0].target, 2);
         assert_eq!(preset.controllers[0].param_index, 0);
         assert_eq!(
             (preset.controllers[0].min, preset.controllers[0].max),
             (0.0, 1.0)
         );
         assert_eq!(preset.controllers[1].controller, 2);
+        assert_eq!(preset.controllers[1].target, 1);
     }
 
     #[test]
