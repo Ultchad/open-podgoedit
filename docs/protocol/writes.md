@@ -434,7 +434,7 @@ rejects the chain is reported instead of assumed.
 The UI still keeps **Move left / Move right** disabled: the encoder now
 matches both captures, but no frame from this build has been sent to a pedal.
 Re-enable only after a dedicated hardware test on a User slot backed up as
-`.pgb` (see `docs/development/manual-testing-todo.md` §3.14).
+`.pgb` (see `docs/development/manual-testing-todo.md` — live op-21 move).
 
 ### 2.6 Backup (`.pgbak`)
 
