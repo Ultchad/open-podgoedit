@@ -623,9 +623,9 @@ button:disabled:hover {
 /* ⋯ next to the preset name: the same actions as the librarian right-click. */
 .preset-more {
   flex: 0 0 auto;
-  align-self: center;
+  align-self: inherit;
   min-width: inherit ;
-  min-height: inherit;
+  min-height: 1.0rem;
   margin-left: auto;
   padding: 0.05rem 0.45rem;
   border-color: rgba(255, 255, 255, 0.22);
@@ -2544,8 +2544,8 @@ dl.save-backup-info dd {
 }
 
 .inspector-more {
-  min-width: 1.9rem;
-  min-height: 1.9rem;
+  min-width: inherit;
+  min-height: 1.0rem;
   margin-left: auto;
   padding: 0.05rem 0.45rem;
   border-color: rgba(255, 255, 255, 0.22);
@@ -2726,8 +2726,8 @@ dl.save-backup-info dd {
   }
 
   .inspector-more {
-    min-width: 44px;
-    min-height: 44px;
+    min-width: inherit;
+    min-height: 1.0rem;
   }
 
   .edit-arm {
