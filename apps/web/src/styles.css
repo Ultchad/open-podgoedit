@@ -2154,6 +2154,33 @@ dl.save-backup-info dd {
   font-size: 0.74rem;
 }
 
+/* Playlist picker in the Export tab. */
+.export-playlist {
+  margin: 0 1rem 0.6rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+}
+.export-playlist legend {
+  padding: 0 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+.export-playlist-list {
+  display: grid;
+  gap: 0.3rem;
+  max-height: 220px;
+  overflow: auto;
+}
+.export-playlist-empty {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+}
+
 .import-content {
   display: flex;
   flex-wrap: wrap;
