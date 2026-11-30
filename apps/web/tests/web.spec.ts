@@ -1226,3 +1226,23 @@ test('shows a drop cue and a landing flash when moving a block', async ({
   await expect(tiles.nth(0)).not.toContainText('Volume');
   await expect(tiles.nth(1)).toContainText('Volume');
 });
+
+test('offers the export scope selector in the preset menu', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+
+  // The preset ⋯ menu lists the four export scopes. Offline, the pedal-backed
+  // `.pgbak` backups are disabled and the single `.pgp` is ready.
+  await page.locator('#preset-more').click();
+  await expect(page.locator('#menu-export')).toHaveText(
+    'Export .pgp (one preset)',
+  );
+  await expect(page.locator('#menu-export')).toBeEnabled();
+  await expect(page.locator('#menu-export-full')).toContainText('full backup');
+  await expect(page.locator('#menu-export-full')).toBeDisabled();
+  await expect(page.locator('#menu-export-user-ir')).toContainText('User');
+  await expect(page.locator('#menu-export-user-ir')).toBeDisabled();
+  await page.keyboard.press('Escape');
+});

@@ -5110,12 +5110,37 @@ export default function App() {
       'separator',
       {
         id: 'menu-export',
-        label: 'Export .pgp',
-        // Only an offline document can be exported: a pedal-only preset has
-        // no body to write (build an editable copy first).
+        label: 'Export .pgp (one preset)',
         disabled:
           !((isWorking && workingDoc) || Boolean(localDocs[localKey(kind, slot)])),
         onSelect: () => exportSlot(kind, slot),
+      },
+      {
+        id: 'menu-export-pgb',
+        label: 'Export .pgb (selected preset)',
+        disabled: !(
+          kind === workingSlot?.setlist &&
+          slot === workingSlot?.slot &&
+          canExportBackup
+        ),
+        title: canExportBackup
+          ? undefined
+          : 'Open this preset from an imported .pgb backup to rebuild it',
+        onSelect: () => void exportBackup(),
+      },
+      {
+        id: 'menu-export-full',
+        label: 'Export full backup (.pgbak)…',
+        disabled: !connected,
+        title: connected ? undefined : 'Connect a POD Go to read the full backup',
+        onSelect: () => void backupToFile(null),
+      },
+      {
+        id: 'menu-export-user-ir',
+        label: 'Export User library + IR (.pgbak)…',
+        disabled: !connected,
+        title: connected ? undefined : 'Connect a POD Go to read the User library',
+        onSelect: () => void backupUserLibrary(),
       },
       {
         id: 'menu-import',
@@ -6007,6 +6032,28 @@ export default function App() {
       setBackupBusy(false);
       setUsbBusy(null);
     }
+  }
+
+  /**
+   * Read every non-empty User slot (its `.pgb` includes any IRs stored in each
+   * preset body) into a downloadable `.pgbak`. Void through
+   * {@link backupToFile} when the pedal is connected.
+   */
+  async function backupUserLibrary(): Promise<void> {
+    const user = setlists[1];
+    const targets: BackupTarget[] = user
+      ? user
+          .filter((entry) => entry.name)
+          .map((entry) => ({ setlist: 1 as const, slot: entry.slot }))
+      : [];
+    if (targets.length === 0) {
+      setSaveNotice({
+        kind: 'info',
+        text: 'The User library is empty — nothing to export.',
+      });
+      return;
+    }
+    await backupToFile(targets);
   }
 
   /**
