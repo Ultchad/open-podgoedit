@@ -37,6 +37,7 @@ import { restoreFullBackup } from './usb/restore';
 import {
   assignParamController,
   assignSnapshotParam,
+  focusBlock,
   recallPreset,
   recallSnapshot,
   removeController,
@@ -435,6 +436,25 @@ export default function App() {
   // stores it; nothing is ever sent while no pedal is connected.
   /** True only when the editor shows the preset the pedal has active. */
   const [activePresetLoaded, setActivePresetLoaded] = useState(false);
+  /**
+   * "Feature in Deployment" toggles for unvalidated but camera-captured
+   * hardware features. Persisted so a test session survives a reload.
+   */
+  const [featureMove, setFeatureMove] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('podgo.feature.move') === '1';
+    } catch {
+      return false;
+    }
+  });
+  /** Clicking an effect switches the pedal's selected effect (op 78). */
+  const [featureFocus, setFeatureFocus] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('podgo.feature.focus') === '1';
+    } catch {
+      return false;
+    }
+  });
   /**
    * User slot the pedal had active when it was last read.
    *
@@ -2960,6 +2980,15 @@ export default function App() {
       return;
     }
     if (!workingDoc) {
+      if (!featureMove) {
+        setSaveNotice({
+          kind: 'error',
+          text:
+            'Effect displacement is a Feature in Deployment. Enable it in ' +
+            'Developer tools before reordering the chain on the pedal.',
+        });
+        return;
+      }
       if (!connected || !activePresetLoaded || !connectionRef.current) {
         setSaveNotice({
           kind: 'error',
@@ -6343,6 +6372,35 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  // Clicking an effect on a live pedal preset switches the pedal's edit focus
+  // to that effect (op 78 block-focus), mirroring the official editor. This
+  // only fires for a real processing block on the pedal's active preset (not
+  // for an offline copy, where there is no pedal to select on).
+  useEffect(() => {
+    const block = selectedBlock;
+    const connection = connectionRef.current;
+    if (
+      block === null ||
+      !featureFocus ||
+      !connection ||
+      !connected ||
+      !activePresetLoaded ||
+      workingDoc !== null
+    ) {
+      return;
+    }
+    queueLiveWrite(`focus:${block + 1}`, `select block ${block + 1}`, () =>
+      focusBlock(connection, { block: block + 1 }, reportProgress),
+    );
+  }, [
+    selectedBlock,
+    featureFocus,
+    connected,
+    activePresetLoaded,
+    workingDoc,
+    // connection is a ref, not a dependency; the rest are read each render.
+  ]);
+
   return (
     <main
       className="app"
@@ -6537,6 +6595,7 @@ export default function App() {
                     }
               }
               onMoveBlock={workingDoc || connected ? moveBlock : undefined}
+              canMoveLive={featureMove && connected && activePresetLoaded}
               onSelectSnapshot={selectSnapshot}
               onRenameSnapshot={renameSnapshot}
               onSetSnapshotLedColor={setSnapshotLedColor}
@@ -6732,6 +6791,73 @@ export default function App() {
               <pre className="report">{deviceReport.report}</pre>
             </div>
           )}
+        </section>
+
+        <section className="feature-card" aria-label="Feature in Deployment">
+          <div className="panel-head">
+            <h2>Feature in Deployment</h2>
+          </div>
+          <p className="hint">
+            Camera-captured but not yet vetted on hardware. Enabling one opts
+            into the live write, so keep a User slot backed up as a <code>.pgb</code>{' '}
+            before testing.
+          </p>
+          <label className="feature-toggle">
+            <input
+              id="feature-move"
+              type="checkbox"
+              checked={featureMove}
+              onChange={() => {
+                const next = !featureMove;
+                setFeatureMove(next);
+                try {
+                  localStorage.setItem('podgo.feature.move', next ? '1' : '0');
+                } catch {
+                  /* ignore storage failures */
+                }
+                appendLog(
+                  next
+                    ? 'Feature in Deployment: effect displacement ENABLED. Op-21 chain uploads will be sent on a connected pedal.'
+                    : 'Feature in Deployment: effect displacement disabled. Op-21 chain uploads stay off.',
+                );
+              }}
+            />
+            <span>
+              <span className="feature-toggle-name">Effect displacement</span>
+              <span className="feature-toggle-desc">
+                Allow reordering the chain live (operation 21). Off by default:
+                a pedal crash on 2026-11-24 is why it needs testing first.
+              </span>
+            </span>
+          </label>
+          <label className="feature-toggle">
+            <input
+              id="feature-focus"
+              type="checkbox"
+              checked={featureFocus}
+              onChange={() => {
+                const next = !featureFocus;
+                setFeatureFocus(next);
+                try {
+                  localStorage.setItem('podgo.feature.focus', next ? '1' : '0');
+                } catch {
+                  /* ignore storage failures */
+                }
+                appendLog(
+                  next
+                    ? 'Feature in Deployment: select-effect-on-click ENABLED. Op-78 block focus will be sent when clicking an effect.'
+                    : 'Feature in Deployment: select-effect-on-click disabled. Clicking an effect only selects it locally.',
+                );
+              }}
+            />
+            <span>
+              <span className="feature-toggle-name">Select effect on click</span>
+              <span className="feature-toggle-desc">
+                Clicking an effect switches the pedal's selected effect (op 78),
+                like the official editor. Off by default until a hardware pass.
+              </span>
+            </span>
+          </label>
         </section>
 
         <details className="offline-tools">

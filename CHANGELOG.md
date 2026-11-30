@@ -6,6 +6,18 @@ semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+- **Feature in Deployment section.** Developer tools now has a **Feature in
+  Deployment** panel (off by default, persisted) with two toggles for
+  camera-captured, not-yet-hardware-vetted live writes: **Effect displacement**
+  (op-21 chain reorder on the pedal) and **Select effect on click** (op-78
+  block-focus so clicking an effect switches the pedal's selected effect).
+- **Clicking an effect selects it on the pedal (op 78).** Backed by the 2026-11-30
+  input/output parameter captures, which show the official editor sending
+  op 78 `{98: block}` to focus a block or an input/output stage (echoed as
+  op 39), and editing I/O parameters with op 30 (input block 0: gate/
+  threshold/decay; output block 11: pan/level) plus op 42 `{51}` for the input
+  type. Enabling **Select effect on click** sends op 78 when you click an effect
+  on a connected pedal.
 - **F2 renames the active preset.** Pressing **F2** opens the same rename
   prompt as the ⋯ menu's Rename (active User preset on a connected pedal, or
   the offline working copy). The Delete/Backspace and Ctrl/Cmd shortcuts keep
