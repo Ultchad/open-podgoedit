@@ -10,8 +10,10 @@
 // (setlist, slot and name) to the pedal's User list.
 
 import {
+  BypassAssignFlow,
   BypassFlow,
   ChainWriteFlow,
+  ControllerRemoveFlow,
   ModelWriteFlow,
   ParamWriteFlow,
   RecallFlow,
@@ -81,6 +83,22 @@ export interface BypassRequest {
 export interface RemoveEffectRequest {
   /** Raw chain index (input is 0). */
   block: number;
+}
+
+/** Assign a block's bypass onto a switch group (operation 56). */
+export interface BypassAssignRequest {
+  /** Raw chain index (input is 0). */
+  block: number;
+  /** 0-based switch group: `0..7` = FS1..FS8, `8` = EXP toe. */
+  group: number;
+}
+
+/** Remove a parameter's controller (operation 36). */
+export interface ControllerRemoveRequest {
+  /** Raw chain index (input is 0). */
+  block: number;
+  /** Catalog parameter position whose controller is cleared. */
+  param: number;
 }
 
 /** One whole-chain upload (operation 21). */
@@ -516,6 +534,56 @@ export async function writeBypass(
         (transactionCounter += 1),
       ),
     'Contournement',
+    onProgress,
+  );
+}
+
+/**
+ * Assign a block's bypass onto a footswitch/expression group (operation 56).
+ *
+ * `group` is 0-based (`0..7` = FS1..FS8, `8` = EXP toe). The pedal reports the
+ * move as an op-31 assignment. Reproduced from a capture but **not yet
+ * hardware-validated** from this build, so callers should present it as an
+ * unconfirmed live write.
+ */
+export async function writeBypassAssign(
+  device: PodgoConnection,
+  request: BypassAssignRequest,
+  onProgress?: (message: string) => void,
+): Promise<WriteResult> {
+  return driveWriteFlow(
+    device,
+    () =>
+      new BypassAssignFlow(
+        request.block,
+        request.group,
+        (transactionCounter += 1),
+      ),
+    'Affectation du footswitch',
+    onProgress,
+  );
+}
+
+/**
+ * Remove a parameter's controller binding (operation 36).
+ *
+ * Clears the EXP/FS/snapshots assignment on one parameter. Reproduced from a
+ * capture but **not yet hardware-validated** from this build.
+ */
+export async function removeController(
+  device: PodgoConnection,
+  request: ControllerRemoveRequest,
+  onProgress?: (message: string) => void,
+): Promise<WriteResult> {
+  return driveWriteFlow(
+    device,
+    () =>
+      new ControllerRemoveFlow(
+        request.block,
+        request.param,
+        (transactionCounter += 1),
+      ),
+    'Retrait du contrôleur',
     onProgress,
   );
 }
