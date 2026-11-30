@@ -34,6 +34,9 @@ import { useDialog } from '../useDialog';
 
 type Mode = 'import' | 'export';
 
+/** The four export scopes offered in the Export tab. */
+type ExportScope = 'pgp' | 'pgb' | 'full' | 'user';
+
 const ALL_CONTENT: BackupContentSelection = {
   factory: true,
   user: true,
@@ -72,6 +75,18 @@ interface Props {
     slots?: BackupSlotSelection[],
     singlePreset?: EditPreset | null,
   ) => Promise<void>;
+  /** A POD Go is connected: the pedal-backed scopes are available. */
+  canExportFromPedal: boolean;
+  /** Export the working preset as a single `.pgp`. */
+  onExportWorkingPreset: () => void;
+  /** Read every non-empty slot of both setlists into a `.pgbak`. */
+  onExportFullBackup: () => void;
+  /** Read the non-empty User slots (with their IRs) into a `.pgbak`. */
+  onExportUserLibrary: () => void;
+  /** Offline User presets to offer in the Playlist picker. */
+  playlistPresets: { slot: number; name: string }[];
+  /** Download the chosen WebUI presets as a `.zip` of `.pgp` files. */
+  onExportPlaylist: (slots: number[]) => void;
 }
 
 function firstPresetSlot(setlist: EditSetlist | undefined): number | null {
@@ -118,6 +133,12 @@ export default function PodgoEditImportDialog({
   onOpenPreset,
   onImportBackup,
   onExportBackup,
+  canExportFromPedal,
+  onExportWorkingPreset,
+  onExportFullBackup,
+  onExportUserLibrary,
+  playlistPresets,
+  onExportPlaylist,
 }: Props) {
   const [fileName, setFileName] = useState('');
   const [file, setFile] = useState<EditFile | null>(null);
@@ -132,6 +153,28 @@ export default function PodgoEditImportDialog({
   const [actionError, setActionError] = useState<string | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  /** Which export scope the Export tab writes. */
+  const [exportScope, setExportScope] = useState<ExportScope>('pgp');
+  /** User slots ticked for the Playlist export. */
+  const [playlistSlots, setPlaylistSlots] = useState<Set<number>>(new Set());
+
+  /** Offline User presets grouped by POD Go bank (4 slots per bank). */
+  const playlistGroups = useMemo(() => {
+    const byBank = new Map<number, { slot: number; name: string }[]>();
+    for (const preset of playlistPresets) {
+      const bank = Math.floor(preset.slot / 4);
+      const list = byBank.get(bank) ?? [];
+      list.push(preset);
+      byBank.set(bank, list);
+    }
+    return [...byBank.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([bank, presets]) => ({
+        bank,
+        label: `${slotLabel(bank * 4)}–${slotLabel(Math.min(bank * 4 + 3, 127))}`,
+        presets,
+      }));
+  }, [playlistPresets]);
   const token = useRef(0);
   const { dialogRef, onBackdropClick } = useDialog(open, onClose);
 
@@ -378,6 +421,49 @@ export default function PodgoEditImportDialog({
     }
   }
 
+  function exportScopeLabel(scope: ExportScope): string {
+    switch (scope) {
+      case 'full':
+        return 'full backup';
+      case 'user':
+        return 'User + IR';
+      case 'pgb':
+        return 'playlist';
+      default:
+        return 'active preset';
+    }
+  }
+
+  /**
+   * Run the export selected in the scope chooser. `pgp` writes the working
+   * editor preset; `pgb` rebuilds a `.pgb` from a loaded backup; `full` and
+   * `user` read a `.pgbak` from a connected pedal.
+   */
+  async function runExport(): Promise<void> {
+    if (exportBusy) {
+      return;
+    }
+    switch (exportScope) {
+      case 'pgp':
+        onExportWorkingPreset();
+        break;
+      case 'pgb':
+        if (playlistSlots.size > 0) {
+          onExportPlaylist([...playlistSlots]);
+          onClose();
+        }
+        break;
+      case 'full':
+        onExportFullBackup();
+        onClose();
+        break;
+      case 'user':
+        onExportUserLibrary();
+        onClose();
+        break;
+    }
+  }
+
   /**
    * Detect a single-preset export: one user setlist is selected, exactly one of
    * its presets is ticked, and no other group is selected.
@@ -472,6 +558,166 @@ export default function PodgoEditImportDialog({
           )}{' '}
           This is an unofficial tool: use it at your own risk and keep a backup.
         </p>
+
+        {mode === 'export' && (
+          <fieldset className="export-scope" aria-label="Export scope">
+            <legend>Export</legend>
+            <label className="export-scope-option">
+              <input
+                type="radio"
+                name="export-scope"
+                checked={exportScope === 'pgp'}
+                onChange={() => setExportScope('pgp')}
+              />
+              <span>
+                <span className="export-scope-name">Active preset</span>
+                <span className="export-scope-desc">export the preset open in the editor</span>
+              </span>
+            </label>
+            <label className="export-scope-option">
+              <input
+                type="radio"
+                name="export-scope"
+                checked={exportScope === 'pgb'}
+                onChange={() => setExportScope('pgb')}
+              />
+              <span>
+                <span className="export-scope-name">Playlist</span>
+                <span className="export-scope-desc">choose WebUI presets to bundle</span>
+              </span>
+            </label>
+            <label className="export-scope-option">
+              <input
+                type="radio"
+                name="export-scope"
+                checked={exportScope === 'full'}
+                disabled={!canExportFromPedal}
+                onChange={() => setExportScope('full')}
+              />
+              <span>
+                <span className="export-scope-name">Full backup (.pgbak)</span>
+                <span className="export-scope-desc">both setlists from the pedal</span>
+              </span>
+            </label>
+            <label className="export-scope-option">
+              <input
+                type="radio"
+                name="export-scope"
+                checked={exportScope === 'user'}
+                disabled={!canExportFromPedal}
+                onChange={() => setExportScope('user')}
+              />
+              <span>
+                <span className="export-scope-name">User library + IR (.pgbak)</span>
+                <span className="export-scope-desc">non-empty User slots from the pedal</span>
+              </span>
+            </label>
+          </fieldset>
+        )}
+
+        {mode === 'export' && exportScope === 'pgb' && (
+          <fieldset className="export-playlist" aria-label="Playlist presets">
+            <legend>Playlist · choose presets</legend>
+            {playlistPresets.length === 0 ? (
+              <p className="export-playlist-empty">
+                No offline User presets to export. Open or import presets first.
+              </p>
+            ) : (
+              <>
+                <label className="export-scope-option export-select-all">
+                  <input
+                    type="checkbox"
+                    checked={playlistSlots.size === playlistPresets.length}
+                    onChange={() => {
+                      setPlaylistSlots(
+                        playlistSlots.size === playlistPresets.length
+                          ? new Set()
+                          : new Set(playlistPresets.map((preset) => preset.slot)),
+                      );
+                    }}
+                  />
+                  <span className="export-scope-name">Select all</span>
+                </label>
+                <div className="export-playlist-list">
+                  {playlistGroups.map((group) => {
+                    const every = group.presets.every((preset) =>
+                      playlistSlots.has(preset.slot),
+                    );
+                    const some = group.presets.some((preset) =>
+                      playlistSlots.has(preset.slot),
+                    );
+                    return (
+                      <div key={group.bank} className="export-playlist-group">
+                        <label className="export-scope-option export-bank">
+                          <input
+                            type="checkbox"
+                            checked={every}
+                            ref={(el) => {
+                              if (el) {
+                                el.indeterminate = some && !every;
+                              }
+                            }}
+                            onChange={() => {
+                              setPlaylistSlots((current) => {
+                                const next = new Set(current);
+                                for (const preset of group.presets) {
+                                  if (every) {
+                                    next.delete(preset.slot);
+                                  } else {
+                                    next.add(preset.slot);
+                                  }
+                                }
+                                return next;
+                              });
+                            }}
+                          />
+                          <span>
+                            <span className="export-scope-name">
+                              Bank {group.bank + 1}{' '}
+                              <span className="export-bank-slots">
+                                {group.label}
+                              </span>
+                            </span>
+                          </span>
+                        </label>
+                        {group.presets.map((preset) => (
+                          <label
+                            key={preset.slot}
+                            className="export-scope-option export-preset"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={playlistSlots.has(preset.slot)}
+                              onChange={() => {
+                                setPlaylistSlots((current) => {
+                                  const next = new Set(current);
+                                  if (next.has(preset.slot)) {
+                                    next.delete(preset.slot);
+                                  } else {
+                                    next.add(preset.slot);
+                                  }
+                                  return next;
+                                });
+                              }}
+                            />
+                            <span>
+                              <span className="export-scope-name">
+                                {slotLabel(preset.slot)}
+                              </span>
+                              <span className="export-scope-desc">
+                                {preset.name || 'No name'}
+                              </span>
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </fieldset>
+        )}
 
         <label className="file import-file">
           <span>Choose a .pgp or .pgb file…</span>
@@ -776,15 +1022,34 @@ export default function PodgoEditImportDialog({
           ) : (
             <>
               <button
-                id="export-backup-file"
+                id="export-scope"
                 type="button"
                 className="save-confirm"
+                disabled={
+                exportBusy ||
+                (exportScope === 'pgb' && playlistSlots.size === 0)
+              }
+                onClick={() => void runExport()}
+                title={
+                  exportScope === 'full' && !canExportFromPedal
+                    ? 'Connect a POD Go to read a full backup'
+                    : undefined
+                }
+              >
+                {exportBusy
+                  ? 'Exporting…'
+                  : `Export: ${exportScopeLabel(exportScope)}`}
+              </button>
+              <button
+                id="export-backup-file"
+                type="button"
+                className="toolbar-button"
                 disabled={
                   file?.kind !== 'pgb' || exportBusy || nothingSelected
                 }
                 onClick={() => void exportBackup()}
               >
-                {exportBusy ? 'Exporting…' : 'Export .pgb'}
+                {exportBusy ? 'Exporting…' : 'Rebuild .pgb from file'}
               </button>
               {singlePresetSource() && (
                 <button

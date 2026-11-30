@@ -38,6 +38,18 @@ semantic versioning once it reaches 1.0.
   the Volume and EXP1 on the Fassel, the four stock bypass entries
   (EXP Toe on Volume/Fassel, FS2 on the FX Loop, FS1 on the Parametric) and its
   snapshot layout. The app's own "New Preset" matches what the pedal ships.
+- **Live EXP/FS/bypass assignment on a connected pedal.** Now that a capture
+  documents the writes (op 37 with each controller's wire number, op 36
+  controller removal, op 56 bypass assign), the inspector enables EXP/FS/bypass
+  authoring on a connected pedal with the active preset loaded, sent through
+  the armed write path (capture-backed but not yet hardware-validated).
+- **Export scope selector.** The preset ⋯ menu and the Import/Export dialog
+  now offer four export scopes: **Active preset** (the preset open in the
+  editor, as `.pgp`), **Playlist** (choose WebUI User presets to download as a
+  single `.zip` of `.pgp` files, or rebuild an imported `.pgb`), **Full backup
+  (.pgbak)…** and **User library + IR (.pgbak)…** (the latter two when a pedal
+  is connected). The dialog's Playlist picker lets you tick which offline
+  presets to bundle.
 - **Move keeps a parameter-controller assignment glued to its block.** A new
   capture (`podgo-move-effect_2.pcapng`, 2026-11-30) shows the official editor
   rewrites a controller definition's inner target key (raw chain index 5)

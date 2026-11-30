@@ -9,7 +9,7 @@
 // toggles them is written above the tile, and the selected slot gets the
 // caret that points at the inspector.
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 
 import { categoryColor, modelById, processingChain } from '../catalog';
@@ -38,6 +38,23 @@ export default function SignalChain({
 }: Props) {
   const processing = processingChain(chain);
   const flowRef = useRef<HTMLDivElement>(null);
+
+  // The tile a drag is currently floating over: it shows the glowing insert
+  // cue that marks exactly where the block would land. Cleared on drop.
+  const [dragTarget, setDragTarget] = useState<number | null>(null);
+  // The processing index that was just moved: it plays a short "landing" flash
+  // so the eye follows the block to its new slot.
+  const [landed, setLanded] = useState<number | null>(null);
+
+  // Remove the landing flash shortly after it starts (keep it brief, and avoid
+  // re-triggering it on every unrelated re-render).
+  useEffect(() => {
+    if (landed === null) {
+      return;
+    }
+    const timer = window.setTimeout(() => setLanded(null), 600);
+    return () => window.clearTimeout(timer);
+  }, [landed]);
 
   // Keep the selected tile visible when a selection comes from elsewhere
   // (lifting a stored draft, keyboard move, …) without scrolling the page.
@@ -68,6 +85,7 @@ export default function SignalChain({
       className="signal-flow"
       role="toolbar"
       aria-label="Signal chain"
+      onDragLeave={() => setDragTarget(null)}
     >
       <div className="signal-line" aria-hidden="true" />
       <ChainEnd
@@ -86,6 +104,10 @@ export default function SignalChain({
           onMoveBlock={onMoveBlock}
           onBlockMenu={onBlockMenu}
           count={processing.length}
+          isDropTarget={dragTarget === index}
+          isLanded={landed === index}
+          onHoverTarget={setDragTarget}
+          onLanded={setLanded}
         />
       ))}
       <ChainEnd
@@ -135,6 +157,10 @@ function BlockTile({
   onMoveBlock,
   onBlockMenu,
   count,
+  isDropTarget,
+  isLanded,
+  onHoverTarget,
+  onLanded,
 }: {
   entry: ChainEntry;
   index: number;
@@ -144,6 +170,14 @@ function BlockTile({
   onMoveBlock?: (from: number, to: number) => void;
   onBlockMenu?: (index: number, x: number, y: number) => void;
   count: number;
+  /** True while a drag floats over this tile: show the insert cue. */
+  isDropTarget?: boolean;
+  /** True right after a move landed here: play the landing flash. */
+  isLanded?: boolean;
+  /** Set/unset the tile under a floating drag. */
+  onHoverTarget?: (index: number | null) => void;
+  /** Called when a block has been dropped into a new position. */
+  onLanded?: (index: number) => void;
 }) {
   const model =
     entry.kind === 'block' || entry.kind === 'looper'
@@ -188,6 +222,8 @@ function BlockTile({
         empty ? 'is-empty' : '',
         enabled ? '' : 'is-bypassed',
         selected ? 'is-selected' : '',
+        isDropTarget ? 'is-drop-target' : '',
+        isLanded ? 'is-landed' : '',
       ]
         .filter(Boolean)
         .join(' ')}
@@ -213,6 +249,7 @@ function BlockTile({
         }
         event.dataTransfer.setData('application/x-podgo-block', String(index));
         event.dataTransfer.effectAllowed = 'move';
+        onHoverTarget?.(null);
       }}
       onDragOver={(event) => {
         if (!onMoveBlock) {
@@ -220,6 +257,8 @@ function BlockTile({
         }
         event.preventDefault();
         event.dataTransfer.dropEffect = 'move';
+        // Track the tile under the drag so it lights up as the landing spot.
+        onHoverTarget?.(index);
       }}
       onDrop={(event) => {
         if (!onMoveBlock) {
@@ -227,10 +266,15 @@ function BlockTile({
         }
         const raw = event.dataTransfer.getData('application/x-podgo-block');
         event.preventDefault();
+        onHoverTarget?.(null);
         const from = Number(raw);
         if (Number.isInteger(from) && from >= 0 && from < count && from !== index) {
           onMoveBlock(from, index);
+          onLanded?.(index);
         }
+      }}
+      onDragEnd={() => {
+        onHoverTarget?.(null);
       }}
       {...longPressHandlers}
       onClick={() => {

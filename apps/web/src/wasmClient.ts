@@ -114,8 +114,11 @@ export function subsetBackup(
 
 export {
   BackupBuilder,
+  BypassAssignFlow,
   BypassFlow,
   ChainWriteFlow,
+  ControllerAssignFlow,
+  ControllerRemoveFlow,
   ModelWriteFlow,
   ParamWriteFlow,
   PresetFlow,

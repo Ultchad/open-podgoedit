@@ -35,14 +35,17 @@ import { createFullBackup, createSelectedBackup } from './usb/backup';
 import type { BackupTarget } from './usb/backup';
 import { restoreFullBackup } from './usb/restore';
 import {
+  assignParamController,
   assignSnapshotParam,
   recallPreset,
   recallSnapshot,
+  removeController,
   removeEffect,
   renameSnapshot as renameSnapshotOnPedal,
   savePreset,
   setSnapshotLedColor as setSnapshotLedColorOnPedal,
   writeBypass,
+  writeBypassAssign,
   writeChain,
   writeModel,
   writeParam,
@@ -112,6 +115,7 @@ import {
   type EditBackup,
   type EditPreset,
 } from './podgoEdit';
+import { buildZip } from './zip';
 import { createDefaultPreset } from './defaultPreset';
 import {
   checkShellBridge,
@@ -3842,6 +3846,70 @@ export default function App() {
     const current = entry.params[paramIndex];
     const value = typeof current === 'boolean' ? current : (current ?? 0);
 
+    // Connected pedal: op 37 assigns (controller != null) and op 36 removes.
+    // The wire uses the same EXP/FS numbers as the document (`1`/`2`/`3..8`);
+    // Snapshots is handled separately above with its wire number 11. Itm:
+    // capture-backed (2026-11-30), not yet hardware-validated.
+    const connection = connectionRef.current;
+    if (!workingDoc && connected && activePresetLoaded && connection) {
+      pushHistory('the controller assignment');
+      setStructure((currentStructure) => {
+        if (!currentStructure) {
+          return currentStructure;
+        }
+        const stripped = (currentStructure.controllers ?? []).filter(
+          (item) => !(item.block === block && item.paramIndex === paramIndex),
+        );
+        const controllers =
+          controller === null
+            ? stripped
+            : [
+                ...stripped,
+                {
+                  block,
+                  controller,
+                  paramIndex,
+                  min: 0,
+                  max: 1,
+                },
+              ];
+        return { ...currentStructure, controllers };
+      });
+      setDirty(true);
+      setSaveNotice(null);
+      queueLiveWrite(
+        `controller:${block + 1}:${paramIndex}`,
+        controller === null
+          ? `${param.n} no longer follows a controller`
+          : `${param.n} → ${controllerLabel(controller)}`,
+        () =>
+          controller === null
+            ? removeController(
+                connection,
+                { block: block + 1, param: paramIndex },
+                reportProgress,
+              )
+            : assignParamController(
+                connection,
+                {
+                  block: block + 1,
+                  param: paramIndex,
+                  controller,
+                  assigned: true,
+                },
+                reportProgress,
+              ),
+      );
+      appendLog(
+        controller === null
+          ? `Live: removed ${param.n}'s controller on block ${block + 1} (operation 36); press Save to store it.`
+          : `Live: ${param.n} on block ${block + 1} follows ${controllerLabel(
+              controller,
+            )} (operation 37); press Save to store it.`,
+      );
+      return;
+    }
+
     if (!workingDoc) {
       setSaveNotice({
         kind: 'info',
@@ -3888,12 +3956,66 @@ export default function App() {
     }
     const model = modelById(entry.modelId);
 
+    // Connected pedal: op 56 moves the block onto a switch group (assign only;
+    // removal has no captured write yet). The group maps directly to op 56's
+    // key `102`. Itm: capture-backed (2026-11-30), not yet hardware-validated.
+    const connection = connectionRef.current;
+    if (
+      !workingDoc &&
+      connected &&
+      activePresetLoaded &&
+      connection &&
+      group !== null
+    ) {
+      pushHistory('the footswitch assignment');
+      setStructure((currentStructure) => {
+        if (!currentStructure) {
+          return currentStructure;
+        }
+        const others = currentStructure.footswitches.filter(
+          (item) => item.block !== block + 1,
+        );
+        return {
+          ...currentStructure,
+          footswitches: [
+            ...others,
+            {
+              group,
+              switch: footswitchSwitchLabel(group),
+              block: block + 1,
+              label: model?.short ?? entry.kind,
+              enabled: true,
+            },
+          ],
+        };
+      });
+      setDirty(true);
+      setSaveNotice(null);
+      queueLiveWrite(
+        `bypass:${block + 1}`,
+        `block ${block + 1} toggles with ${footswitchSwitchLabel(group)}`,
+        () =>
+          writeBypassAssign(
+            connection,
+            { block: block + 1, group },
+            reportProgress,
+          ),
+      );
+      appendLog(
+        `Live: block ${block + 1} now toggles with ${footswitchSwitchLabel(
+          group,
+        )} (operation 56); press Save to store it.`,
+      );
+      return;
+    }
+
     if (!workingDoc) {
       setSaveNotice({
         kind: 'info',
         text:
-          'Assigning a block to a footswitch is offline only — no captured write yet. ' +
-          'Use an offline copy and export a .pgp.',
+          group === null
+            ? 'Removing a bypass footswitch has no captured write yet. Open an offline copy (or Export .pgp) to change it.'
+            : 'Assigning a block to a footswitch is offline only here. Use an offline copy and export a .pgp.',
       });
       return;
     }
@@ -4374,6 +4496,44 @@ export default function App() {
       kind: 'info',
       text: `Exported ${file} (${parts.join(', ')}).`,
     });
+  }
+
+  /**
+   * Download the selected offline User presets as a playlist: one `.pgp` per
+   * preset, bundled in a single `.zip`.
+   */
+  function exportPlaylist(slots: number[]): void {
+    const entries = slots
+      .map((slot) => localDocs[localKey(1, slot)])
+      .filter((preset): preset is EditPreset => Boolean(preset));
+    if (entries.length === 0) {
+      setSaveNotice({
+        kind: 'error',
+        text: 'Choose at least one preset to export to the playlist.',
+      });
+      return;
+    }
+    const files = entries.map((preset) => {
+      const text = serializePgp(preset);
+      return {
+        name: presetFileName(preset.name),
+        data: new TextEncoder().encode(text),
+      };
+    });
+    const zip = buildZip(files);
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadBytes(zip, `playlist-${stamp}.zip`, 'application/zip');
+    const total = files.reduce((sum, file) => sum + file.data.length, 0);
+    setSaveNotice({
+      kind: 'info',
+      text: `Exported ${files.length} preset(s) as a playlist (${
+        (zip.length / 1024).toFixed(1)
+      } kB).`,
+    });
+    appendLog(
+      `Playlist export: ${files.length} preset(s), ${total} B, ` +
+        'one .pgp per preset in a single .zip; POD Go Edit keeps unknown fields.',
+    );
   }
 
   /** Export one slot's offline document, when it has one. */
@@ -4989,12 +5149,37 @@ export default function App() {
       'separator',
       {
         id: 'menu-export',
-        label: 'Export .pgp',
-        // Only an offline document can be exported: a pedal-only preset has
-        // no body to write (build an editable copy first).
+        label: 'Export .pgp (one preset)',
         disabled:
           !((isWorking && workingDoc) || Boolean(localDocs[localKey(kind, slot)])),
         onSelect: () => exportSlot(kind, slot),
+      },
+      {
+        id: 'menu-export-pgb',
+        label: 'Export .pgb (selected preset)',
+        disabled: !(
+          kind === workingSlot?.setlist &&
+          slot === workingSlot?.slot &&
+          canExportBackup
+        ),
+        title: canExportBackup
+          ? undefined
+          : 'Open this preset from an imported .pgb backup to rebuild it',
+        onSelect: () => void exportBackup(),
+      },
+      {
+        id: 'menu-export-full',
+        label: 'Export full backup (.pgbak)…',
+        disabled: !connected,
+        title: connected ? undefined : 'Connect a POD Go to read the full backup',
+        onSelect: () => void backupToFile(null),
+      },
+      {
+        id: 'menu-export-user-ir',
+        label: 'Export User library + IR (.pgbak)…',
+        disabled: !connected,
+        title: connected ? undefined : 'Connect a POD Go to read the User library',
+        onSelect: () => void backupUserLibrary(),
       },
       {
         id: 'menu-import',
@@ -5889,6 +6074,28 @@ export default function App() {
   }
 
   /**
+   * Read every non-empty User slot (its `.pgb` includes any IRs stored in each
+   * preset body) into a downloadable `.pgbak`. Void through
+   * {@link backupToFile} when the pedal is connected.
+   */
+  async function backupUserLibrary(): Promise<void> {
+    const user = setlists[1];
+    const targets: BackupTarget[] = user
+      ? user
+          .filter((entry) => entry.name)
+          .map((entry) => ({ setlist: 1 as const, slot: entry.slot }))
+      : [];
+    if (targets.length === 0) {
+      setSaveNotice({
+        kind: 'info',
+        text: 'The User library is empty — nothing to export.',
+      });
+      return;
+    }
+    await backupToFile(targets);
+  }
+
+  /**
    * Stream a verified `.pgbak` back to the pedal, then re-read both setlists.
    *
    * Destructive: gated by armed writes and one confirmation. Operation 5 only;
@@ -6299,6 +6506,9 @@ export default function App() {
               busy={busy}
               dirty={dirty}
               offline={workingDoc !== null}
+              canAssignController={
+                workingDoc !== null || (connected && activePresetLoaded)
+              }
               editable={editable}
               editHint={editHint}
               onEditParam={editWorkingParam}
@@ -6326,7 +6536,11 @@ export default function App() {
                   ? setParamController
                   : undefined
               }
-              onSetBypassSwitch={workingDoc ? setBypassSwitch : undefined}
+              onSetBypassSwitch={
+                workingDoc || (connected && activePresetLoaded)
+                  ? setBypassSwitch
+                  : undefined
+              }
               onSetBlockEnabled={setBlockEnabled}
               canSetBlockEnabled={connected}
               onRemoveBlock={
@@ -6606,6 +6820,18 @@ export default function App() {
         onOpenPreset={openImportedPreset}
         onImportBackup={importBackupToLibrary}
         onExportBackup={exportBackupSelection}
+        canExportFromPedal={connected}
+        onExportWorkingPreset={exportWorkingPreset}
+        onExportFullBackup={() => void backupToFile(null)}
+        onExportUserLibrary={() => void backupUserLibrary()}
+        playlistPresets={
+          setlists[1]
+            ? setlists[1]
+                .filter((entry) => Boolean(localDocs[localKey(1, entry.slot)]))
+                .map((entry) => ({ slot: entry.slot, name: entry.name }))
+            : []
+        }
+        onExportPlaylist={exportPlaylist}
       />
 
       <PresetActionsDialog

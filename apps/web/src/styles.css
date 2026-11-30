@@ -623,15 +623,15 @@ button:disabled:hover {
 /* ⋯ next to the preset name: the same actions as the librarian right-click. */
 .preset-more {
   flex: 0 0 auto;
-  align-self: center;
-  min-width: 1.9rem;
-  min-height: 1.9rem;
+  align-self: inherit;
+  min-width: inherit ;
+  min-height: 1.0rem;
   margin-left: auto;
   padding: 0.05rem 0.45rem;
   border-color: rgba(255, 255, 255, 0.22);
   background: rgba(0, 0, 0, 0.18);
   color: #fff;
-  font-size: 1.05rem;
+  font-size: .62rem;
   line-height: 1;
 }
 
@@ -912,6 +912,48 @@ button:disabled:hover {
 
 .block-tile {
   width: 66px;
+}
+
+/* Drop cue: while a drag floats over a tile, glow its left edge so it reads as
+   "the block will be inserted here". Cheap — no layout shift, transform only.
+   The ::before is an absolutely-positioned 3px bar at the leading edge. */
+.block-tile.is-drop-target {
+  position: relative;
+}
+.block-tile.is-drop-target::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: -3px;
+  width: 3px;
+  border-radius: 2px;
+  background: #6ac7ff;
+  box-shadow: 0 0 6px #6ac7ff;
+  z-index: 2;
+}
+.block-tile.is-drop-target .block-face {
+  outline: 1px solid #6ac7ff;
+  outline-offset: 1px;
+}
+
+/* Landing flash: after a drop the block that moved briefly pulses so the eye
+   follows it to its new slot. 600ms, transform/opacity only. */
+.block-tile.is-landed {
+  animation: block-landed 0.6s ease-out;
+}
+@keyframes block-landed {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.12);
+    box-shadow: 0 0 0 3px rgba(106, 199, 255, 0.55);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: none;
+  }
 }
 
 .block-assign {
@@ -2070,6 +2112,97 @@ dl.save-backup-info dd {
   background: rgba(245, 158, 36, 0.16);
 }
 
+/* Export scope chooser in the Import / Export dialog. */
+.export-scope {
+  margin: 0 1rem 0.6rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  display: grid;
+  gap: 0.35rem;
+}
+.export-scope legend {
+  padding: 0 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+.export-scope-option {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  cursor: pointer;
+  font-size: 0.82rem;
+}
+.export-scope-option input {
+  margin-top: 0.2rem;
+  accent-color: var(--amber);
+}
+.export-scope-option:has(input:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.export-scope-option .export-scope-name {
+  display: block;
+  font-weight: 600;
+}
+.export-scope-option .export-scope-desc {
+  display: block;
+  color: var(--text-dim);
+  font-size: 0.74rem;
+}
+
+/* Playlist picker in the Export tab. */
+.export-playlist {
+  margin: 0 1rem 0.6rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+}
+.export-playlist legend {
+  padding: 0 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+.export-select-all {
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--line-strong);
+  margin-bottom: 0.35rem;
+}
+.export-playlist-list {
+  display: grid;
+  gap: 0.5rem;
+  max-height: 260px;
+  overflow: auto;
+}
+.export-playlist-group {
+  display: grid;
+  gap: 0.2rem;
+  padding-left: 0.4rem;
+  border-left: 2px solid var(--line-strong);
+}
+.export-bank {
+  font-weight: 700;
+}
+.export-bank-slots {
+  color: var(--text-dim);
+  font-weight: 500;
+  font-size: 0.72rem;
+}
+.export-preset {
+  padding-left: 1.1rem;
+}
+.export-playlist-empty {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+}
+
 .import-content {
   display: flex;
   flex-wrap: wrap;
@@ -2411,8 +2544,8 @@ dl.save-backup-info dd {
 }
 
 .inspector-more {
-  min-width: 1.9rem;
-  min-height: 1.9rem;
+  min-width: inherit;
+  min-height: 1.0rem;
   margin-left: auto;
   padding: 0.05rem 0.45rem;
   border-color: rgba(255, 255, 255, 0.22);
@@ -2593,8 +2726,8 @@ dl.save-backup-info dd {
   }
 
   .inspector-more {
-    min-width: 44px;
-    min-height: 44px;
+    min-width: inherit;
+    min-height: 1.0rem;
   }
 
   .edit-arm {

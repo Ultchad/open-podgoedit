@@ -425,6 +425,25 @@ pub const OP_SNAPSHOT_PARAM: u64 = 37;
 /// documents at `10` and translates at the device boundary.
 pub const SNAPSHOT_CONTROLLER_WIRE: u64 = 11;
 
+/// Assign (or move) a block's bypass to a footswitch/expression switch
+/// (operation 56).
+///
+/// Captured in `podgo-assign-footswitch.pcapng` (2026-11-30) as
+/// `{102: txn, 100: 56, 101: {98: block, 102: group}}`. Key `98` is the **raw**
+/// chain block and key `102` the switch group the block moves to; the pedal
+/// then reports the assignment as an op-31 `{98, 70, 79}` notification. The
+/// editor prefaces this with an op-33 group query. The group is 0-based: groups
+/// `0..7` are FS1..FS8 and group `8` is the expression-pedal toe switch.
+pub const OP_BYPASS_ASSIGN: u64 = 56;
+
+/// Remove a parameter controller assignment (operation 36).
+///
+/// Captured in `podgo-assign-footswitch.pcapng` (2026-11-30) as
+/// `{102: txn, 100: 36, 101: {98: block, 29: true, 26: 0, 28: param}}`, sent
+/// right after the op-37 assign it undoes. It clears the parameter's controller
+/// binding (EXP/FS/snapshots).
+pub const OP_CONTROLLER_REMOVE: u64 = 36;
+
 /// Longest snapshot label the pedal's Rename Snapshot screen accepts.
 pub const MAX_SNAPSHOT_NAME_BYTES: usize = 10;
 
@@ -559,18 +578,21 @@ pub fn encode_snapshot_led_color(
     )
 }
 
-/// Build a parameter-to-snapshot assignment frame (operation 37).
+/// Build a parameter-controller assignment frame (operation 37).
 ///
-/// `block` is the raw chain index (input is `0`) and `param` the catalog
-/// position. `assigned` maps to key `29`; the captured editor only shows the
-/// assigning direction (`true`), so removal is not sent to the pedal yet.
+/// `block` is the raw chain index (input is `0`), `param` the catalog position
+/// and `controller` the on-wire controller number (`1` EXP 1, `2` EXP 2,
+/// `3..8` = FS1..FS6, [`SNAPSHOT_CONTROLLER_WIRE`] = Snapshots). `assigned`
+/// maps to key `29`; the captured editor only shows the assigning direction
+/// (`true`).
 ///
 /// # Errors
 ///
 /// Returns a MessagePack error when encoding fails.
-pub fn encode_snapshot_param(
+pub fn encode_param_controller(
     block: u32,
     param: u32,
+    controller: u64,
     assigned: bool,
     transaction: u64,
     seq: u8,
@@ -583,8 +605,105 @@ pub fn encode_snapshot_param(
             (Value::uint(29), Value::Bool(assigned)),
             (Value::uint(26), Value::uint(0)),
             (Value::uint(28), Value::uint(u64::from(param))),
-            (Value::uint(74), Value::uint(SNAPSHOT_CONTROLLER_WIRE)),
+            (Value::uint(74), Value::uint(controller)),
             (Value::uint(71), Value::uint(u64::from(param))),
+        ],
+        transaction,
+        seq,
+        cursor,
+    )
+}
+
+/// Build a parameter-to-Snapshots assignment frame (operation 37).
+///
+/// Thin wrapper over [`encode_param_controller`] that pins the Snapshots
+/// wire controller number.
+///
+/// # Errors
+///
+/// Returns a MessagePack error when encoding fails.
+pub fn encode_snapshot_param(
+    block: u32,
+    param: u32,
+    assigned: bool,
+    transaction: u64,
+    seq: u8,
+    cursor: u32,
+) -> Result<Vec<u8>, ProtocolError> {
+    encode_param_controller(
+        block,
+        param,
+        SNAPSHOT_CONTROLLER_WIRE,
+        assigned,
+        transaction,
+        seq,
+        cursor,
+    )
+}
+
+/// Build a bypass-footswitch assignment frame (operation 56).
+///
+/// Moves block `block` (raw chain index) onto switch group `group` (0-based:
+/// `0..7` = FS1..FS8, `8` = EXP Toe). Body:
+/// `{102: txn, 100: 56, 101: {98: block, 102: group}}`.
+///
+/// This is an ITM write: it reproduces `podgo-assign-footswitch.pcapng`
+/// (2026-11-30) but is **not hardware-validated** from this build yet, so the
+/// page keeps it gated until a pedal pass.
+///
+/// # Errors
+///
+/// Returns [`ProtocolError::InvalidFrame`] when `group` is above 8, and a
+/// MessagePack error when encoding fails.
+pub fn encode_bypass_assign(
+    block: u32,
+    group: u32,
+    transaction: u64,
+    seq: u8,
+    cursor: u32,
+) -> Result<Vec<u8>, ProtocolError> {
+    if group > 8 {
+        return Err(ProtocolError::InvalidFrame(
+            "bypass switch group is above 8 (EXP toe)",
+        ));
+    }
+    encode_snapshot_body(
+        OP_BYPASS_ASSIGN,
+        vec![
+            (Value::uint(98), Value::uint(u64::from(block))),
+            (Value::uint(102), Value::uint(u64::from(group))),
+        ],
+        transaction,
+        seq,
+        cursor,
+    )
+}
+
+/// Build a parameter-controller removal frame (operation 36).
+///
+/// Clears `block`'s parameter `param` controller. Body:
+/// `{102: txn, 100: 36, 101: {98: block, 29: true, 26: 0, 28: param}}`.
+///
+/// ITM: reproduced from `podgo-assign-footswitch.pcapng` (2026-11-30), not yet
+/// hardware-validated from this build.
+///
+/// # Errors
+///
+/// Returns a MessagePack error when encoding fails.
+pub fn encode_controller_remove(
+    block: u32,
+    param: u32,
+    transaction: u64,
+    seq: u8,
+    cursor: u32,
+) -> Result<Vec<u8>, ProtocolError> {
+    encode_snapshot_body(
+        OP_CONTROLLER_REMOVE,
+        vec![
+            (Value::uint(98), Value::uint(u64::from(block))),
+            (Value::uint(29), Value::Bool(true)),
+            (Value::uint(26), Value::uint(0)),
+            (Value::uint(28), Value::uint(u64::from(param))),
         ],
         transaction,
         seq,
@@ -1162,6 +1281,54 @@ mod tests {
                 "83 66 cd 03 f0 64 25 65 86 62 03 1d c3 1a 00 1c 00 4a 0b 47 00 ",
                 "00 00 00"
             )
+        );
+    }
+
+    #[test]
+    fn bypass_assign_and_controller_remove_match_the_captured_bodies() {
+        // Bodies from `podgo-assign-footswitch.pcapng` (2026-11-30). Check the
+        // MessagePack command body (keys 102/100/101) byte-for-byte; the
+        // seq/cursor wrapper is runtime state so we compare the payload only.
+        fn body_hex(frame: &[u8]) -> String {
+            let parsed = Frame::parse(frame).unwrap();
+            hex(crate::open::payload(&parsed).unwrap())
+        }
+
+        // op 56: tx 1014, block 2 -> switch group 2 (FS3).
+        let assign = encode_bypass_assign(2, 2, 1014, 0x5e, 0x2d46).unwrap();
+        assert_eq!(body_hex(&assign), "83 66 cd 03 f6 64 38 65 82 62 02 66 02");
+        // op 56: group 8 = EXP toe.
+        let toe = encode_bypass_assign(2, 8, 1016, 0x5e, 0x2d46).unwrap();
+        assert_eq!(body_hex(&toe), "83 66 cd 03 f8 64 38 65 82 62 02 66 08");
+
+        // op 36: tx 1025, block 2, param 0 removal.
+        let remove = encode_controller_remove(2, 0, 1025, 0x5e, 0x2d46).unwrap();
+        assert_eq!(
+            body_hex(&remove),
+            "83 66 cd 04 01 64 24 65 84 62 02 1d c3 1a 00 1c 00"
+        );
+        assert!(encode_bypass_assign(2, 9, 1, 5, 0).is_err());
+    }
+
+    #[test]
+    fn param_controller_carries_the_requested_wire_number() {
+        // op 37 with the FS 3 wire number (5): `{74: 5}` instead of Snapshots
+        // `{74: 11}`. Same shape as the captured snapshot assign.
+        let fs = encode_param_controller(2, 0, 5, true, 1008, 0x38, 0x2d3d).unwrap();
+        let parsed = Frame::parse(&fs).unwrap();
+        let (value, _) = msgpack::decode_prefix(crate::open::payload(&parsed).unwrap()).unwrap();
+        let inner = value.get_u64(101).unwrap();
+        assert_eq!(value.get_u64(100).unwrap().as_u64(), Some(37));
+        assert_eq!(inner.get_u64(74).unwrap().as_u64(), Some(5));
+        assert_eq!(inner.get_u64(98).unwrap().as_u64(), Some(2));
+        assert_eq!(inner.get_u64(28).unwrap().as_u64(), Some(0));
+        // The snapshot convenience wrapper still pins wire 11.
+        let snap = encode_snapshot_param(2, 0, true, 1008, 0x38, 0x2d3d).unwrap();
+        let parsed = Frame::parse(&snap).unwrap();
+        let (value, _) = msgpack::decode_prefix(crate::open::payload(&parsed).unwrap()).unwrap();
+        assert_eq!(
+            value.get_u64(101).unwrap().get_u64(74).unwrap().as_u64(),
+            Some(SNAPSHOT_CONTROLLER_WIRE)
         );
     }
 

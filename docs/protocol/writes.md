@@ -16,6 +16,22 @@ This page documents the writes this build performs:
 - **Snapshots (operations 88, 89, 98, 37)** — recall one of the four
   snapshots, rename it, set its LED colour and assign a parameter to the
   Snapshots controller. Captured from POD Go Edit on 2026-11-24, see §2.5c.
+- **Bypass assign (operation 56) and controller removal (operation 36) — new.**
+  `encode_bypass_assign` moves a block onto a footswitch/expression group
+  (`{98, 102}`) and `encode_controller_remove` undoes a parameter's controller
+  (`{98, 29, 26, 28}`), both reproduced from `podgo-assign-footswitch.pcapng`
+  (2026-11-30). Op 37 also gained `encode_param_controller`, so FS/EXP
+  controller numbers (`74: 1/2/3–8/11`) are expressible alongside Snapshots.
+  The three are unit-tested against the captured bodies but are **itm — not yet
+  hardware-validated** from this build. The captured sequence is: an optional
+  **op-33 group query** (`{102: group}`) reads which blocks sit on a switch; the
+  editor then sends **op 56** (`{98 block, 102 group}`) to assign, and the pedal
+  confirms with an **op-31 notification** (`{98, 70: group, 79}`) — `70` matches
+  op 56's `102`, so op 56 is the actual assign write. bypass **removal** has no
+  captured write in the available files (op-31/33 are notifications, not
+  commands), so live removal stays gated until a hardware pass captures it.
+  Live **assign** (op 56) and controller **remove** (op 36) are enabled but
+  flagged as unvalidated pending a pedal pass.
 - **Full backup and restore (`.pgbak` + operation 5)** — read both setlists
   and every non-empty slot into a self-checking container, then stream the raw
   bodies back. The restore frame layout comes from

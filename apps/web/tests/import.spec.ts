@@ -812,3 +812,83 @@ test('imports only the ticked User slots of a .pgb backup', async ({
   );
   await expect(page.locator('.preset-title-name')).toHaveText('User B');
 });
+
+test('Export tab offers the four backup scopes', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  await page.locator('#import-edit-file').click();
+  await page.locator('#ie-mode-export').click();
+
+  const scope = page.locator('.export-scope');
+  await expect(scope).toBeVisible();
+  // Active preset and Playlist are always available.
+  await expect(
+    scope.locator('label', { hasText: 'Active preset' }).locator('input'),
+  ).toBeEnabled();
+  await expect(
+    scope.locator('label', { hasText: 'Playlist' }).locator('input'),
+  ).toBeEnabled();
+  // Offline, the pedal-backed full backup and User + IR scopes are disabled.
+  await expect(
+    scope.locator('label', { hasText: 'Full backup' }).locator('input'),
+  ).toBeDisabled();
+  await expect(
+    scope.locator('label', { hasText: 'User library' }).locator('input'),
+  ).toBeDisabled();
+
+  // The scope-aware Export button reflects the default (active preset).
+  await expect(page.locator('#export-scope')).toContainText(
+    'Export: active preset',
+  );
+
+  // Choosing Playlist shows the offline User preset picker with a "Select all"
+  // line and a per-bank group (the default library has one preset, 01A).
+  await scope
+    .locator('label', { hasText: 'Playlist' })
+    .locator('input[type="radio"]')
+    .check();
+  await expect(page.locator('.export-playlist')).toBeVisible();
+  await expect(
+    page.locator('.export-playlist .export-select-all'),
+  ).toContainText('Select all');
+  await expect(
+    page.locator('.export-playlist .export-bank'),
+  ).toContainText('Bank 1');
+  await expect(
+    page.locator('.export-playlist .export-preset .export-scope-name'),
+  ).toContainText('01A');
+  await page.keyboard.press('Escape');
+});
+
+test('exports the chosen WebUI presets as a playlist .zip of .pgp files', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  await page.locator('#import-edit-file').click();
+  await page.locator('#ie-mode-export').click();
+
+  // Select the Playlist scope and tick the offline preset (01A New Preset).
+  const scope = page.locator('.export-scope');
+  await scope
+    .locator('label', { hasText: 'Playlist' })
+    .locator('input[type="radio"]')
+    .check();
+  await page
+    .locator('.export-playlist .export-preset')
+    .locator('input[type="checkbox"]')
+    .first()
+    .check();
+
+  // Exporting downloads a .zip named playlist-<date>.zip.
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#export-scope').click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^playlist-.*\.zip$/);
+  const path = await download.path();
+  const bytes = readFileSync(path);
+  // The archive is a valid ZIP (end-of-central-directory magic `PK\x05\x06`).
+  const eocd = bytes.subarray(bytes.length - 22, bytes.length - 18);
+  expect(Array.from(eocd)).toEqual([0x50, 0x4b, 0x05, 0x06]);
+});

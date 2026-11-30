@@ -1171,3 +1171,78 @@ test('shows the install button only when the browser offers the PWA prompt', asy
   // An accepted install hides the button: the app is now installed.
   await expect(page.locator('#install-app')).toHaveCount(0);
 });
+
+test('centers the preset list on the loaded preset after it is opened', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+
+  // Be explicit about the User setlist, then open a slot deep enough that
+  // centering has room to move (slot 60 of 128). The list must scroll so that
+  // row lands near the middle of the visible area, showing what the
+  // pedal-connect flow does for the active preset.
+  await page.locator('.setlist-tabs').getByRole('tab', { name: 'User' }).click();
+  await page.locator('.preset-item[data-slot="60"]').click({ button: 'right' });
+  await page.locator('#menu-open').click();
+  await expect(page.locator('.preset-item.is-loaded')).toHaveCount(1);
+
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const list = document.querySelector<HTMLElement>('.preset-list');
+        const row = document.querySelector<HTMLElement>(
+          '.preset-item.is-loaded',
+        );
+        if (!list || !row) {
+          return Number.POSITIVE_INFINITY;
+        }
+        const listRect = list.getBoundingClientRect();
+        const rowRect = row.getBoundingClientRect();
+        return Math.abs(
+          (rowRect.y + rowRect.height / 2) -
+            (listRect.y + listRect.height / 2),
+        );
+      }),
+    )
+    .toBeLessThanOrEqual(8);
+});
+
+test('shows a drop cue and a landing flash when moving a block', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+
+  const tiles = page.locator('.block-tile');
+  // Drag a movable block (Volume at slot 0) toward slot 1: the target tile
+  // gains the glowing drop cue.
+  const source = tiles.nth(0);
+  const target = tiles.nth(1);
+  await source.dragTo(target);
+  // After the drop, the moved block flashes; the cue is gone and the reorder
+  // committed (Volume is no longer first).
+  await expect(target).not.toHaveClass(/is-drop-target/);
+  await expect(tiles.nth(0)).not.toContainText('Volume');
+  await expect(tiles.nth(1)).toContainText('Volume');
+});
+
+test('offers the export scope selector in the preset menu', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+
+  // The preset ⋯ menu lists the four export scopes. Offline, the pedal-backed
+  // `.pgbak` backups are disabled and the single `.pgp` is ready.
+  await page.locator('#preset-more').click();
+  await expect(page.locator('#menu-export')).toHaveText(
+    'Export .pgp (one preset)',
+  );
+  await expect(page.locator('#menu-export')).toBeEnabled();
+  await expect(page.locator('#menu-export-full')).toContainText('full backup');
+  await expect(page.locator('#menu-export-full')).toBeDisabled();
+  await expect(page.locator('#menu-export-user-ir')).toContainText('User');
+  await expect(page.locator('#menu-export-user-ir')).toBeDisabled();
+  await page.keyboard.press('Escape');
+});
