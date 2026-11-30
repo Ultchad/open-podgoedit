@@ -841,15 +841,22 @@ test('Export tab offers the four backup scopes', async ({ page }) => {
     'Export: active preset',
   );
 
-  // Choosing Playlist shows the offline User preset picker.
+  // Choosing Playlist shows the offline User preset picker with a "Select all"
+  // line and a per-bank group (the default library has one preset, 01A).
   await scope
     .locator('label', { hasText: 'Playlist' })
     .locator('input[type="radio"]')
     .check();
   await expect(page.locator('.export-playlist')).toBeVisible();
-  await expect(page.locator('.export-playlist').locator('input')).toHaveCount(
-    1,
-  );
+  await expect(
+    page.locator('.export-playlist .export-select-all'),
+  ).toContainText('Select all');
+  await expect(
+    page.locator('.export-playlist .export-bank'),
+  ).toContainText('Bank 1');
+  await expect(
+    page.locator('.export-playlist .export-preset .export-scope-name'),
+  ).toContainText('01A');
   await page.keyboard.press('Escape');
 });
 
@@ -868,7 +875,7 @@ test('exports the chosen WebUI presets as a playlist .zip of .pgp files', async 
     .locator('input[type="radio"]')
     .check();
   await page
-    .locator('.export-playlist')
+    .locator('.export-playlist .export-preset')
     .locator('input[type="checkbox"]')
     .first()
     .check();

@@ -624,14 +624,14 @@ button:disabled:hover {
 .preset-more {
   flex: 0 0 auto;
   align-self: center;
-  min-width: 1.9rem;
-  min-height: 1.9rem;
+  min-width: inherit ;
+  min-height: inherit;
   margin-left: auto;
   padding: 0.05rem 0.45rem;
   border-color: rgba(255, 255, 255, 0.22);
   background: rgba(0, 0, 0, 0.18);
   color: #fff;
-  font-size: 1.05rem;
+  font-size: .62rem;
   line-height: 1;
 }
 
@@ -2169,11 +2169,33 @@ dl.save-backup-info dd {
   letter-spacing: 0.04em;
   color: var(--text-dim);
 }
+.export-select-all {
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--line-strong);
+  margin-bottom: 0.35rem;
+}
 .export-playlist-list {
   display: grid;
-  gap: 0.3rem;
-  max-height: 220px;
+  gap: 0.5rem;
+  max-height: 260px;
   overflow: auto;
+}
+.export-playlist-group {
+  display: grid;
+  gap: 0.2rem;
+  padding-left: 0.4rem;
+  border-left: 2px solid var(--line-strong);
+}
+.export-bank {
+  font-weight: 700;
+}
+.export-bank-slots {
+  color: var(--text-dim);
+  font-weight: 500;
+  font-size: 0.72rem;
+}
+.export-preset {
+  padding-left: 1.1rem;
 }
 .export-playlist-empty {
   margin: 0;
