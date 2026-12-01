@@ -2487,7 +2487,9 @@ mod tests {
         // The status arrived with the second frame; the flow still sent every
         // frame of the body instead of stopping early.
         assert_eq!(frames.len(), 3);
-        assert!(cursors.iter().all(|cursor| *cursor == WRITE_OPEN_2_CURSOR + 17));
+        assert!(cursors
+            .iter()
+            .all(|cursor| *cursor == WRITE_OPEN_2_CURSOR + 17));
     }
 
     #[test]
