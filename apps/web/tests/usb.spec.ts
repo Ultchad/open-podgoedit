@@ -110,6 +110,8 @@ interface LooseCommand {
   op: number | null;
   tx: number | null;
   fields: Record<number, MsgValue>;
+  /** Write-channel command byte (header[11]); op 36 uses 0x0c. */
+  command: number;
   /** Header length byte, for diagnostics only. */
   length: number;
 }
@@ -884,6 +886,7 @@ function fakeWebUsb({
         op: typeof outer[100] === 'number' ? outer[100] : null,
         tx: typeof outer[102] === 'number' ? outer[102] : null,
         fields,
+        command: request[11],
         length: request[0],
       };
     } catch {
@@ -3881,6 +3884,10 @@ test('assigns and removes an FS controller on a connected preset (op 37/36)', as
         .__podgoSnapshots ?? [],
   );
   expect(records.map((record) => record.op)).toEqual([37, 36]);
+  // Controller removal (op 36) is the one write that uses command byte 0x0c;
+  // the assign keeps the normal 0x04.
+  expect(records[0].command).toBe(0x04);
+  expect(records[1].command).toBe(0x0c);
   // FS 3 is wire controller 5 on op 37; raw chain index is one-based (block 0 -> 1).
   expect(records[0].fields[74]).toBe(5);
   expect(records[0].fields[98]).toBe(1);

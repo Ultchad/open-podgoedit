@@ -129,8 +129,9 @@ These fixes are in the tree but still need the retests above on hardware.
 - **Controller removal (op 36) was ignored, too.** The 2026-12-01 pass reported
   *Not removed on pedal*. The existing `podgo-snapshots.pcapng` capture shows
   the official app sending op 36 with write-channel command byte `0x0c`, while
-  our encoder uses `0x04`; the bodies otherwise match. Fix and retest per
-  §6.6. Bypass-footswitch removal still needs an official-app capture (§6.5).
+  our encoder used `0x04`; the bodies otherwise match. The encoder now emits
+  `0x0c` (with a golden-vector test) and awaits the §6.6 retest.
+  Bypass-footswitch removal still needs an official-app capture (§6.5).
 
 ## 6. Retest checklist after PR #66
 
@@ -203,20 +204,18 @@ the removal exists. Do this before changing code:
 3. Add the finding to `docs/protocol/writes.md`, then change the removal path.
 4. Retest our Web UI removal and log it in §4.
 
-### 6.6 Remove an EXP/FS controller — existing capture, likely command byte
+### 6.6 Remove an EXP/FS controller — fixed, awaiting retest
 
-The 2026-12-01 pass reported *Not removed on pedal*. **No new capture is
-needed:** `reverse/exports/podgo-snapshots.pcapng` already has two op-36
-removals (transactions 1009 and 1020). The body matches ours
+The 2026-12-01 pass reported *Not removed on pedal*. No new capture is needed:
+`reverse/exports/podgo-snapshots.pcapng` already has two op-36 removals
+(transactions 1009 and 1020). The body matched ours
 (`{98: block, 29: true, 26: 0, 28: param}`), but the official app sends op 36
-with write-channel command byte **`0x0c`**, while our encoder uses the normal
-**`0x04`**. That is the likely cause.
+with write-channel command byte **`0x0c`**, while the encoder used **`0x04`**.
+The encoder now emits `0x0c`, covered by a golden-vector test.
 
-1. Update the op-36 frame builder to command byte `0x0c` and add a golden
-   vector from the capture.
-2. On hardware, assign a controller, then remove it; the pedal must clear the
-   assignment.
-3. **If it still fails**, capture our op-36 next to the official removal and
+1. On hardware, assign a controller, then remove it; the pedal must clear the
+   assignment and **Save** must persist it.
+2. **If it still fails**, capture our op-36 next to the official removal and
    compare every header byte.
 
 ### 6.7 Captures still needed

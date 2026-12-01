@@ -27,11 +27,15 @@ This page documents the writes this build performs:
   **op-33 group query** (`{102: group}`) reads which blocks sit on a switch; the
   editor then sends **op 56** (`{98 block, 102 group}`) to assign, and the pedal
   confirms with an **op-31 notification** (`{98, 70: group, 79}`) — `70` matches
-  op 56's `102`, so op 56 is the actual assign write. bypass **removal** has no
-  captured write in the available files (op-31/33 are notifications, not
-  commands), so live removal stays gated until a hardware pass captures it.
-  Live **assign** (op 56) and controller **remove** (op 36) are enabled but
-  flagged as unvalidated pending a pedal pass.
+  op 56's `102`, so op 56 is the actual assign write. **Op 36 is the one write
+  that uses command byte `0x0c`** instead of the usual `0x04`; every op-36 frame
+  in `podgo-assign-footswitch.pcapng` and `podgo-snapshots.pcapng` does. Sending
+  `0x04` was the 2026-12-01 failure (pedal acknowledged but kept the
+  controller), so the encoder now emits `0x0c` and is awaiting a hardware
+  retest. Bypass **removal** has no captured write in the available files
+  (op-31/33 are notifications, not commands), so live removal stays gated until
+  a hardware pass captures it. Live **assign** (op 56) and controller **remove**
+  (op 36) are enabled but flagged as unvalidated pending a pedal pass.
 - **Block focus (operation 78) and input/output parameters — new evidence.**
   `podgo-input-parameter.pcapng` and `podgo-output-parameter.pcapng`
   (2026-11-30) show the official editor sending **op 78 `{98: block}`** to

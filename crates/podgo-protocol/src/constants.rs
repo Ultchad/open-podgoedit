@@ -51,6 +51,13 @@ pub const CMD_SESSION_OPEN: u8 = 0x04;
 pub const CMD_SESSION_CHUNK: u8 = 0x08;
 /// Command: event poll.
 pub const CMD_POLL: u8 = 0x10;
+/// Command byte carrying a controller removal (operation 36).
+///
+/// Every op-36 frame in `podgo-assign-footswitch.pcapng` (2026-11-30) and
+/// `podgo-snapshots.pcapng` (2026-11-24) uses `0x0c`, unlike the normal
+/// write command `0x04`. Sending it as `0x04` was the 2026-12-01 failure
+/// where the pedal acknowledged but kept the controller.
+pub const CMD_CONTROLLER_REMOVE: u8 = 0x0c;
 
 /// Default per-operation timeout in milliseconds.
 pub const OP_TIMEOUT_MS: u64 = 2_000;
