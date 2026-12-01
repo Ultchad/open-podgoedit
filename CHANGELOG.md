@@ -6,6 +6,10 @@ semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+- **Preset menu trimmed.** The preset right-click/⋯ menu now shows only the two
+  per-preset exports (`.pgp` and `.pgb`); the full `.pgbak` and User library +
+  IR backups live in the general **Import/Export** dialog, where the other
+  backup actions already are.
 - **Standard POD Go presets are recognised.** Presets exported by the official
   app for the standard POD Go carry device id `0x210007`; the import summary now
   shows "POD Go (0x210007)" instead of a raw "device 0x210007". Validated by

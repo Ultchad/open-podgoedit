@@ -5230,20 +5230,6 @@ export default function App() {
         onSelect: () => void exportBackup(),
       },
       {
-        id: 'menu-export-full',
-        label: 'Export full backup (.pgbak)…',
-        disabled: !connected,
-        title: connected ? undefined : 'Connect a POD Go to read the full backup',
-        onSelect: () => void backupToFile(null),
-      },
-      {
-        id: 'menu-export-user-ir',
-        label: 'Export User library + IR (.pgbak)…',
-        disabled: !connected,
-        title: connected ? undefined : 'Connect a POD Go to read the User library',
-        onSelect: () => void backupUserLibrary(),
-      },
-      {
         id: 'menu-import',
         label: 'Import .pgp…',
         disabled: kind === 0,
