@@ -34,8 +34,8 @@ import { useDialog } from '../useDialog';
 
 type Mode = 'import' | 'export';
 
-/** The four export scopes offered in the Export tab. */
-type ExportScope = 'pgp' | 'pgb' | 'full' | 'user';
+/** The five export scopes offered in the Export tab. */
+type ExportScope = 'pgp' | 'backup' | 'pgb' | 'full' | 'user';
 
 const ALL_CONTENT: BackupContentSelection = {
   factory: true,
@@ -77,6 +77,10 @@ interface Props {
   ) => Promise<void>;
   /** A POD Go is connected: the pedal-backed scopes are available. */
   canExportFromPedal: boolean;
+  /** The working preset was opened from a `.pgb` whose backup can be rebuilt. */
+  canExportWorkingBackup: boolean;
+  /** Rebuild the imported `.pgb` with the working preset's slot updated. */
+  onExportWorkingBackup: () => void;
   /** Export the working preset as a single `.pgp`. */
   onExportWorkingPreset: () => void;
   /** Read every non-empty slot of both setlists into a `.pgbak`. */
@@ -134,6 +138,8 @@ export default function PodgoEditImportDialog({
   onImportBackup,
   onExportBackup,
   canExportFromPedal,
+  canExportWorkingBackup,
+  onExportWorkingBackup,
   onExportWorkingPreset,
   onExportFullBackup,
   onExportUserLibrary,
@@ -429,6 +435,8 @@ export default function PodgoEditImportDialog({
         return 'User + IR';
       case 'pgb':
         return 'playlist';
+      case 'backup':
+        return 'backup (.pgb)';
       default:
         return 'active preset';
     }
@@ -436,8 +444,9 @@ export default function PodgoEditImportDialog({
 
   /**
    * Run the export selected in the scope chooser. `pgp` writes the working
-   * editor preset; `pgb` rebuilds a `.pgb` from a loaded backup; `full` and
-   * `user` read a `.pgbak` from a connected pedal.
+   * editor preset; `backup` rebuilds the `.pgb` the working preset came from;
+   * `pgb` bundles offline presets as a playlist; `full` and `user` read a
+   * `.pgbak` from a connected pedal.
    */
   async function runExport(): Promise<void> {
     if (exportBusy) {
@@ -446,6 +455,10 @@ export default function PodgoEditImportDialog({
     switch (exportScope) {
       case 'pgp':
         onExportWorkingPreset();
+        break;
+      case 'backup':
+        onExportWorkingBackup();
+        onClose();
         break;
       case 'pgb':
         if (playlistSlots.size > 0) {
@@ -572,6 +585,21 @@ export default function PodgoEditImportDialog({
               <span>
                 <span className="export-scope-name">Active preset</span>
                 <span className="export-scope-desc">export the preset open in the editor</span>
+              </span>
+            </label>
+            <label className="export-scope-option">
+              <input
+                type="radio"
+                name="export-scope"
+                checked={exportScope === 'backup'}
+                disabled={!canExportWorkingBackup}
+                onChange={() => setExportScope('backup')}
+              />
+              <span>
+                <span className="export-scope-name">Backup (.pgb)</span>
+                <span className="export-scope-desc">
+                  rebuild the imported backup with this preset
+                </span>
               </span>
             </label>
             <label className="export-scope-option">
@@ -946,9 +974,9 @@ export default function PodgoEditImportDialog({
 
             {mode === 'export' && file.kind === 'pgp' && (
               <p className="modal-hint" id="export-pgp-hint">
-                A single <code>.pgp</code> preset is exported with the{' '}
-                <strong>Export</strong> button in the editor. Selective backup
-                export needs a <code>.pgb</code> file.
+                A single <code>.pgp</code> preset is exported with{' '}
+                <strong>Export .pgp</strong> in the preset menu. Selective
+                backup export needs a <code>.pgb</code> file.
               </p>
             )}
             {mode === 'export' && file.kind === 'pgb' && (
@@ -958,8 +986,8 @@ export default function PodgoEditImportDialog({
                   : 'The downloaded backup contains only the parts checked above.'}{' '}
                 Tick the preset slots you want; unticked presets are emptied.
                 Tick exactly one User preset to also get a single *.pgp* export.
-                Unsaved edits in the editor are not included; use{' '}
-                <strong>Export .pgb</strong> there to write the working slot.
+                Unsaved edits in the editor are not included; use the{' '}
+                <strong>Backup (.pgb)</strong> scope to write the working slot.
               </p>
             )}
           </div>
@@ -1027,7 +1055,8 @@ export default function PodgoEditImportDialog({
                 className="save-confirm"
                 disabled={
                 exportBusy ||
-                (exportScope === 'pgb' && playlistSlots.size === 0)
+                (exportScope === 'pgb' && playlistSlots.size === 0) ||
+                (exportScope === 'backup' && !canExportWorkingBackup)
               }
                 onClick={() => void runExport()}
                 title={

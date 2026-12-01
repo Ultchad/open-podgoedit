@@ -62,13 +62,15 @@ test('loads factory names and a default User preset offline', async ({
   );
 
   // Developer tools are collapsed by default; the write guard only exists
-  // while a pedal is connected. Save stays clickable so a touch screen with no
-  // tooltip still gets an explanation instead of an inert button.
+  // while a pedal is connected. Save is disabled offline (Export .pgp works).
   await expect(page.locator('#developer-tools')).not.toHaveAttribute('open', '');
   await expect(page.locator('#arm-writes')).toHaveCount(0);
-  await expect(page.locator('#save-preset')).toBeEnabled();
-  await page.locator('#save-preset').click();
-  await expect(page.locator('#save-notice')).toContainText('No POD Go connected');
+  const save = page.locator('#save-preset');
+  await expect(save).toBeDisabled();
+  await expect(save).toHaveAttribute(
+    'title',
+    'Connect a POD Go to save. Export .pgp works offline.',
+  );
 
   const remote = requests.filter(
     (url) => !url.startsWith('http://127.0.0.1:5173/') && !url.startsWith('data:'),
@@ -87,11 +89,17 @@ test('keeps Save in the toolbar and Export in the preset menu', async ({
   for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: 800 });
     await expect(save).toBeVisible();
+    // Save needs a connected pedal, so it is disabled offline.
+    await expect(save).toBeDisabled();
     // Export is no longer a toolbar button at any width.
     await expect(page.locator('#export-pgp')).toHaveCount(0);
-    // The right-click / ⋯ menu still offers it.
+    await expect(page.locator('#export-pgb')).toHaveCount(0);
+    // The right-click / ⋯ menu offers the single-preset .pgp export only; the
+    // backup .pgb export now lives in the Import/Export dialog.
     await page.locator('#preset-more').click();
+    await expect(page.locator('#menu-export')).toContainText('Export .pgp');
     await expect(page.locator('#menu-export')).toBeEnabled();
+    await expect(page.locator('#menu-export-pgb')).toHaveCount(0);
     await page.keyboard.press('Escape');
   }
 
@@ -99,8 +107,6 @@ test('keeps Save in the toolbar and Export in the preset menu', async ({
     'title',
     'Connect a POD Go to save. Export .pgp works offline.',
   );
-  await save.click();
-  await expect(page.locator('#save-notice')).toContainText('No POD Go connected');
 });
 
 test('edits a draft with the slider and value field, then exports', async ({
@@ -133,16 +139,12 @@ test('edits a draft with the slider and value field, then exports', async ({
   await expect(page.locator('#param-value-0')).toHaveText('6.5');
   await expect(page.locator('.readonly-chip')).toHaveText('unsaved changes');
 
-  // Saving needs a connected pedal with writing enabled. The button stays
-  // clickable on touch screens and explains the missing pedal instead.
-  await page.locator('#save-preset').click();
+  // Saving needs a connected pedal, so the button is disabled offline.
+  // Ctrl+S still explains the missing pedal instead of writing.
+  await expect(page.locator('#save-preset')).toBeDisabled();
   const notice = page.locator('#save-notice');
-  await expect(notice).toBeVisible();
-  await expect(notice).toContainText('No POD Go connected');
-  await expect(notice).toContainText('Export .pgp');
-
-  // Ctrl+S explains the same thing instead of writing.
   await page.keyboard.press('Control+s');
+  await expect(notice).toBeVisible();
   await expect(notice).toContainText('No POD Go connected');
   await expect(notice).toContainText('Export .pgp');
 
@@ -1238,22 +1240,17 @@ test('F2 renames the active preset', async ({ page }) => {
   await expect(page.locator('.preset-title-name')).toHaveText('Rehearsal A');
 });
 
-test('offers only the per-preset export scopes in the preset menu', async ({
-  page,
-}) => {
+test('offers only the .pgp export in the preset menu', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
 
-  // The preset ⋯/right-click menu keeps the two per-preset exports. Full and
-  // User-library `.pgbak` backups now live only in the general Import/Export
-  // dialog.
+  // The preset ⋯/right-click menu keeps the single-preset `.pgp` export. The
+  // backup `.pgb` and the full/User `.pgbak` backups live in the general
+  // Import/Export dialog.
   await page.locator('#preset-more').click();
-  await expect(page.locator('#menu-export')).toHaveText(
-    'Export .pgp (one preset)',
-  );
+  await expect(page.locator('#menu-export')).toHaveText('Export .pgp');
   await expect(page.locator('#menu-export')).toBeEnabled();
-  await expect(page.locator('#menu-export-pgb')).toContainText('Export .pgb');
-  await expect(page.locator('#menu-export-pgb')).toBeDisabled();
+  await expect(page.locator('#menu-export-pgb')).toHaveCount(0);
   await expect(page.locator('#menu-export-full')).toHaveCount(0);
   await expect(page.locator('#menu-export-user-ir')).toHaveCount(0);
   await page.keyboard.press('Escape');

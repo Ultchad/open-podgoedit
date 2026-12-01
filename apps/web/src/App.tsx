@@ -537,7 +537,7 @@ export default function App() {
   /**
    * The `.pgb` backup the working copy came from, when it came from one.
    *
-   * Kept so **Export .pgb** can rebuild the container: unchanged members are
+   * Kept so **Backup (.pgb)** can rebuild the container: unchanged members are
    * copied verbatim and only the edited setlist slot is rewritten.
    */
   const [importedBackup, setImportedBackup] = useState<EditBackup | null>(null);
@@ -2456,7 +2456,7 @@ export default function App() {
     options?: {
       fresh?: boolean;
       draftsConfirmed?: boolean;
-      /** The `.pgb` this copy came from, when **Export .pgb** is available. */
+      /** The `.pgb` this copy came from, when **Backup (.pgb)** is available. */
       backup?: EditBackup | null;
     },
   ): Promise<boolean> {
@@ -2608,7 +2608,7 @@ export default function App() {
     updateSetlistName(1, target.slot, name);
     setImportTarget(null);
     setImportOpen(false);
-    // Remember the backup and where this preset sits in it, so Export .pgb
+    // Remember the backup and where this preset sits in it, so Backup (.pgb)
     // can rebuild the container with this slot replaced. The preset itself
     // opens in a User slot; `source` stays the slot inside the backup.
     const fromBackup =
@@ -4370,8 +4370,8 @@ export default function App() {
       setSaveNotice({
         kind: 'error',
         text:
-          'Export .pgb needs a backup imported from a .pgb file. Open one ' +
-          'with Import… first.',
+          'Backup (.pgb) export needs a backup imported from a .pgb file. Open ' +
+          'one with Import… first.',
       });
       return;
     }
@@ -4406,7 +4406,10 @@ export default function App() {
       setDirty(false);
     } catch (error) {
       const message = errorMessage(error);
-      setSaveNotice({ kind: 'error', text: `Export .pgb failed: ${message}` });
+      setSaveNotice({
+        kind: 'error',
+        text: `Backup (.pgb) export failed: ${message}`,
+      });
       appendLog(`ERROR export .pgb: ${message}`);
     } finally {
       setBackupExportBusy(false);
@@ -5211,23 +5214,10 @@ export default function App() {
       'separator',
       {
         id: 'menu-export',
-        label: 'Export .pgp (one preset)',
+        label: 'Export .pgp',
         disabled:
           !((isWorking && workingDoc) || Boolean(localDocs[localKey(kind, slot)])),
         onSelect: () => exportSlot(kind, slot),
-      },
-      {
-        id: 'menu-export-pgb',
-        label: 'Export .pgb (selected preset)',
-        disabled: !(
-          kind === workingSlot?.setlist &&
-          slot === workingSlot?.slot &&
-          canExportBackup
-        ),
-        title: canExportBackup
-          ? undefined
-          : 'Open this preset from an imported .pgb backup to rebuild it',
-        onSelect: () => void exportBackup(),
       },
       {
         id: 'menu-import',
@@ -6255,7 +6245,7 @@ export default function App() {
   const moduleReady = module.status === 'ready';
   const busy = usbBusy !== null;
   const connected = deviceInfo !== null;
-  /** **Export .pgb** is only offered for the preset opened from a backup. */
+  /** **Backup (.pgb)** is only offered for the preset opened from a backup. */
   const canExportBackup =
     importedBackup !== null &&
     workingSlot !== null &&
@@ -6652,7 +6642,7 @@ export default function App() {
               onCopyBlock={copyBlockAt}
               onPasteBlock={pasteBlockAt}
               canPasteBlock={blockClipboard !== null}
-              canSave={moduleReady && !writing}
+              canSave={moduleReady && !writing && connected}
               onSave={() => void saveWorkingPreset()}
               saveTitle={
                 !connected
@@ -6661,8 +6651,6 @@ export default function App() {
                     ? 'Read the active preset from the pedal first.'
                     : 'Store the preset in its slot (Ctrl+S)'
               }
-              canExportBackup={canExportBackup}
-              onExportBackup={() => void exportBackup()}
               canRename={workingDoc !== null}
               onRename={renameWorkingPreset}
             />
@@ -6988,6 +6976,8 @@ export default function App() {
         onImportBackup={importBackupToLibrary}
         onExportBackup={exportBackupSelection}
         canExportFromPedal={connected}
+        canExportWorkingBackup={canExportBackup}
+        onExportWorkingBackup={() => void exportBackup()}
         onExportWorkingPreset={exportWorkingPreset}
         onExportFullBackup={() => void backupToFile(null)}
         onExportUserLibrary={() => void backupUserLibrary()}

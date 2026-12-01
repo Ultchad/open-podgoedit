@@ -120,7 +120,8 @@ Delivered:
   envelope is rebuilt from the observed `.pgp` shape (`ITM`). The export of an
   untouched real `.pgp` was compared with the original: 0 semantic differences,
   whitespace only.
-- **`.pgb` (setlist/backup) export.** **Export .pgb** rebuilds the imported
+- **`.pgb` (setlist/backup) export.** The **Backup (.pgb)** scope in the
+  Import/Export dialog rebuilds the imported
   `AF6L` container with the working preset in the slot it came from. The
   header, `IDGP` directory body, trailer and every untouched member keep their
   exact bytes, including impulse responses and `UMDS`; only the edited setlist

@@ -111,7 +111,7 @@ export interface EditBackup {
   container: PgbContainer | null;
   /**
    * Where the preset being edited sat in this backup, when it was opened from
-   * a `.pgb` entry. `Export .pgb` replaces that slot and keeps the rest.
+   * a `.pgb` entry. **Backup (.pgb)** replaces that slot and keeps the rest.
    */
   source?: { setlist: number; slot: number };
 }

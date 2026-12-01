@@ -480,18 +480,28 @@ test('exports a .pgb with the edited slot and untouched members', async ({
   await page.locator('.import-slot[data-slot="5"]').click();
   await page.locator('#import-open').click();
 
-  // A .pgp import has no backup to rebuild; a .pgb entry does.
-  await expect(page.locator('#export-pgb')).toBeEnabled();
-
-  // Change the Wah Mix, then export the whole backup.
+  // Change the Wah Mix before exporting the backup that this preset came from.
   await page.locator('.block-tile').nth(1).click();
   await page.locator('#param-value-3').click();
   await page.locator('#param-input-3').fill('2.5');
   await page.locator('#param-input-3').press('Enter');
 
+  // The preset came from a .pgb, so Import/Export offers the Backup (.pgb)
+  // scope to rebuild that backup with this slot updated.
+  await page.locator('#import-edit-file').click();
+  await page.locator('#ie-mode-export').click();
+  const backupScope = page
+    .locator('.export-scope label', { hasText: 'Backup (.pgb)' })
+    .locator('input[type="radio"]');
+  await expect(backupScope).toBeEnabled();
+  await backupScope.check();
+  await expect(page.locator('#export-scope')).toContainText(
+    'Export: backup (.pgb)',
+  );
+
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.locator('#export-pgb').click(),
+    page.locator('#export-scope').click(),
   ]);
   expect(download.suggestedFilename()).toMatch(/^podgo-backup-\d{4}-\d{2}-\d{2}\.pgb$/);
   const path = await download.path();
@@ -556,7 +566,7 @@ test('shows the unofficial-project disclaimer', async ({ page }) => {
   await expect(disclaimer).toContainText('at your own risk');
 });
 
-test('drops Export .pgb when another preset becomes the working copy', async ({
+test('drops the backup export when another preset becomes the working copy', async ({
   page,
 }) => {
   const pgb = buildPgb([
@@ -578,13 +588,24 @@ test('drops Export .pgb when another preset becomes the working copy', async ({
   await page.locator('.import-setlist-tab').nth(1).click();
   await page.locator('.import-slot[data-slot="5"]').click();
   await page.locator('#import-open').click();
-  await expect(page.locator('#export-pgb')).toHaveCount(1);
+
+  // The preset came from the .pgb, so the Backup (.pgb) scope is available.
+  const backupScope = page
+    .locator('.export-scope label', { hasText: 'Backup (.pgb)' })
+    .locator('input[type="radio"]');
+  await page.locator('#import-edit-file').click();
+  await page.locator('#ie-mode-export').click();
+  await expect(backupScope).toBeEnabled();
+  await page.keyboard.press('Escape');
 
   // Starting another preset replaces the working copy; the backup offer must
   // disappear so the new preset is never written into the imported slot.
   page.on('dialog', (dialog) => void dialog.accept());
   await page.locator('.preset-item[data-setlist="1"][data-slot="0"]').click();
-  await expect(page.locator('#export-pgb')).toHaveCount(0);
+  await page.locator('#import-edit-file').click();
+  await page.locator('#ie-mode-export').click();
+  await expect(backupScope).toBeDisabled();
+  await page.keyboard.press('Escape');
   await page.locator('#preset-more').click();
   await expect(page.locator('#menu-export')).toBeEnabled();
   await page.keyboard.press('Escape');
@@ -836,7 +857,7 @@ test('imports only the ticked User slots of a .pgb backup', async ({
   await expect(page.locator('.preset-title-name')).toHaveText('User B');
 });
 
-test('Export tab offers the four backup scopes', async ({ page }) => {
+test('Export tab offers the five export scopes', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
   await page.locator('#import-edit-file').click();
@@ -851,7 +872,11 @@ test('Export tab offers the four backup scopes', async ({ page }) => {
   await expect(
     scope.locator('label', { hasText: 'Playlist' }).locator('input'),
   ).toBeEnabled();
-  // Offline, the pedal-backed full backup and User + IR scopes are disabled.
+  // Offline with no imported backup, the Backup (.pgb) scope is disabled, as
+  // are the pedal-backed full backup and User + IR scopes.
+  await expect(
+    scope.locator('label', { hasText: 'Backup (.pgb)' }).locator('input'),
+  ).toBeDisabled();
   await expect(
     scope.locator('label', { hasText: 'Full backup' }).locator('input'),
   ).toBeDisabled();
