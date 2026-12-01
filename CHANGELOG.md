@@ -52,6 +52,11 @@ semantic versioning once it reaches 1.0.
   on the first in-stream status, so later frames carried an unexpected cursor
   and the pedal silently ignored the move. Still gated behind Developer tools
   pending a hardware retest.
+- **Controller removal uses the captured command byte.** Operation 36 (remove a
+  parameter's FS/EXP controller) now goes out with write-channel command byte
+  `0x0c` instead of the usual `0x04`, matching every op-36 frame in
+  `podgo-snapshots.pcapng`. The pedal previously acknowledged the removal but
+  kept the controller. Awaiting a hardware retest.
 - **Feature in Deployment section.** Developer tools now has a **Feature in
   Deployment** panel (off by default, persisted) with two toggles for
   camera-captured, not-yet-hardware-vetted live writes: **Effect displacement**

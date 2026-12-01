@@ -55,8 +55,8 @@
 use podgo_domain::msgpack::{self, Value};
 
 use crate::constants::{
-    CMD_SESSION_OPEN, KEY_ERROR_CODE, KEY_STATUS, MAGIC_STANDARD, READ_DST, READ_SRC, WRITE_DST,
-    WRITE_SRC,
+    CMD_CONTROLLER_REMOVE, CMD_SESSION_OPEN, KEY_ERROR_CODE, KEY_STATUS, MAGIC_STANDARD, READ_DST,
+    READ_SRC, WRITE_DST, WRITE_SRC,
 };
 use crate::error::ProtocolError;
 use crate::frame::{Frame, HEADER_LEN};
@@ -538,13 +538,31 @@ fn encode_snapshot_body(
     seq: u8,
     cursor: u32,
 ) -> Result<Vec<u8>, ProtocolError> {
+    encode_snapshot_body_with(
+        operation,
+        params,
+        transaction,
+        seq,
+        cursor,
+        CMD_SESSION_OPEN,
+    )
+}
+
+fn encode_snapshot_body_with(
+    operation: u64,
+    params: Vec<(Value, Value)>,
+    transaction: u64,
+    seq: u8,
+    cursor: u32,
+    command: u8,
+) -> Result<Vec<u8>, ProtocolError> {
     let body = Value::map(vec![
         (Value::uint(102), Value::uint(transaction)),
         (Value::uint(100), Value::uint(operation)),
         (Value::uint(101), Value::map(params)),
     ]);
     let body_bytes = msgpack::encode(&body)?;
-    build_write_command(&body_bytes, seq, cursor)
+    build_write_command_with(&body_bytes, seq, cursor, command)
 }
 
 /// Build a snapshot-recall frame (operation 88).
@@ -739,8 +757,13 @@ pub fn encode_bypass_assign(
 /// Clears `block`'s parameter `param` controller. Body:
 /// `{102: txn, 100: 36, 101: {98: block, 29: true, 26: 0, 28: param}}`.
 ///
-/// ITM: reproduced from `podgo-assign-footswitch.pcapng` (2026-11-30), not yet
-/// hardware-validated from this build.
+/// Unlike every other write, op 36 travels with write-channel command byte
+/// [`CMD_CONTROLLER_REMOVE`] (`0x0c`), not `0x04`. Both
+/// `podgo-assign-footswitch.pcapng` (2026-11-30) and `podgo-snapshots.pcapng`
+/// (2026-11-24) send it that way; using `0x04` made the pedal acknowledge the
+/// removal but keep the controller.
+///
+/// ITM: capture-backed; the command byte still needs a hardware retest.
 ///
 /// # Errors
 ///
@@ -752,7 +775,7 @@ pub fn encode_controller_remove(
     seq: u8,
     cursor: u32,
 ) -> Result<Vec<u8>, ProtocolError> {
-    encode_snapshot_body(
+    encode_snapshot_body_with(
         OP_CONTROLLER_REMOVE,
         vec![
             (Value::uint(98), Value::uint(u64::from(block))),
@@ -763,6 +786,7 @@ pub fn encode_controller_remove(
         transaction,
         seq,
         cursor,
+        CMD_CONTROLLER_REMOVE,
     )
 }
 
@@ -1137,6 +1161,21 @@ fn build_stream_frame(
 
 /// Wrap an encoded MessagePack body in a write-channel command frame.
 fn build_write_command(body_bytes: &[u8], seq: u8, cursor: u32) -> Result<Vec<u8>, ProtocolError> {
+    build_write_command_with(body_bytes, seq, cursor, CMD_SESSION_OPEN)
+}
+
+/// Like [`build_write_command`], with an explicit header command byte.
+///
+/// Almost every write uses [`CMD_SESSION_OPEN`] (`0x04`); controller removal
+/// (op 36) is the documented exception and uses [`CMD_CONTROLLER_REMOVE`]
+/// (`0x0c`), as captured in `podgo-assign-footswitch.pcapng` and
+/// `podgo-snapshots.pcapng`.
+fn build_write_command_with(
+    body_bytes: &[u8],
+    seq: u8,
+    cursor: u32,
+    command: u8,
+) -> Result<Vec<u8>, ProtocolError> {
     let length_byte = u8::try_from(HEADER_LEN + body_bytes.len())
         .map_err(|_| ProtocolError::InvalidFrame("write body length does not fit in the header"))?;
     let body_len = u16::try_from(body_bytes.len())
@@ -1148,7 +1187,7 @@ fn build_write_command(body_bytes: &[u8], seq: u8, cursor: u32) -> Result<Vec<u8
     header[4..6].copy_from_slice(&WRITE_SRC.to_le_bytes());
     header[6..8].copy_from_slice(&WRITE_DST.to_le_bytes());
     header[9] = seq;
-    header[11] = CMD_SESSION_OPEN;
+    header[11] = command;
     header[12..16].copy_from_slice(&cursor.to_le_bytes());
 
     let mut frame_body = Vec::with_capacity(8 + body_bytes.len() + 3);
@@ -1413,6 +1452,20 @@ mod tests {
             body_hex(&remove),
             "83 66 cd 04 01 64 24 65 84 62 02 1d c3 1a 00 1c 00"
         );
+
+        // The whole op-36 frame uses command byte 0x0c, not 0x04. Golden frame
+        // from `podgo-snapshots.pcapng` (transaction 1009): block 3, cursor
+        // 0x2d6c.
+        let golden = encode_controller_remove(3, 0, 1009, 0x39, 0x2d6c).unwrap();
+        assert_eq!(
+            hex(&golden),
+            concat!(
+                "21 00 00 18 80 10 ed 03 00 39 00 0c 6c 2d 00 00 ",
+                "01 00 06 00 11 00 00 00 83 66 cd 03 f1 64 24 65 ",
+                "84 62 03 1d c3 1a 00 1c 00 00 00 00"
+            )
+        );
+
         assert!(encode_bypass_assign(2, 9, 1, 5, 0).is_err());
     }
 

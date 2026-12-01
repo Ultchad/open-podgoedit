@@ -2365,6 +2365,8 @@ mod tests {
         drive_handshake(&mut remove.driver);
         let command = remove.next_request().unwrap();
         let parsed = podgo_protocol::frame::Frame::parse(&command).unwrap();
+        // op 36 travels with command byte 0x0c, not the usual 0x04.
+        assert_eq!(parsed.header()[11], podgo_protocol::CMD_CONTROLLER_REMOVE);
         let body = podgo_protocol::open::payload(&parsed).unwrap();
         let (value, _) = msgpack::decode_prefix(body).unwrap();
         assert_eq!(value.get_u64(100).unwrap().as_u64(), Some(36));
