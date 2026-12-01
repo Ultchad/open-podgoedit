@@ -496,9 +496,13 @@ export function productLabel(device: number | null): string {
   if (device === null) {
     return 'POD Go Edit export';
   }
-  return device === 0x210008
-    ? 'POD Go (0x210008)'
-    : `device 0x${device.toString(16)}`;
+  // 0x210007 is the standard POD Go (openpodgo's `DEVICE_ID` and the committed
+  // `spec02_a.pgp` fixture); 0x210008 appears on newer/Wireless exports. Both
+  // are POD Go devices, so show a friendly name instead of a raw id.
+  if (device === 0x210007 || device === 0x210008) {
+    return `POD Go (0x${device.toString(16)})`;
+  }
+  return `device 0x${device.toString(16)}`;
 }
 
 /**

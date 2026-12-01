@@ -6,7 +6,13 @@ semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
-- **Documentation cleanup.** Rewrote the [README](../../README.md) to be
+- **Standard POD Go presets are recognised.** Presets exported by the official
+  app for the standard POD Go carry device id `0x210007`; the import summary now
+  shows "POD Go (0x210007)" instead of a raw "device 0x210007". Validated by
+  round-tripping six community `.pgp` presets (from two official-app versions)
+  through the editor: every preset parsed, every model resolved against the
+  catalog, and each export matched the source content exactly.
+- **Documentation cleanup.** Rewrote the [README](README.md) to be
   user-focused (install, connect, features, status) and moved the build,
   CLI, WASM, Docker and CI details into
   [docs/development/technical-guide.md](docs/development/technical-guide.md).
