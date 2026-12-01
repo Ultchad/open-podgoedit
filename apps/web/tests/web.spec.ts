@@ -1238,23 +1238,24 @@ test('F2 renames the active preset', async ({ page }) => {
   await expect(page.locator('.preset-title-name')).toHaveText('Rehearsal A');
 });
 
-test('offers the export scope selector in the preset menu', async ({
+test('offers only the per-preset export scopes in the preset menu', async ({
   page,
 }) => {
   await page.goto('/');
   await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
 
-  // The preset ⋯ menu lists the four export scopes. Offline, the pedal-backed
-  // `.pgbak` backups are disabled and the single `.pgp` is ready.
+  // The preset ⋯/right-click menu keeps the two per-preset exports. Full and
+  // User-library `.pgbak` backups now live only in the general Import/Export
+  // dialog.
   await page.locator('#preset-more').click();
   await expect(page.locator('#menu-export')).toHaveText(
     'Export .pgp (one preset)',
   );
   await expect(page.locator('#menu-export')).toBeEnabled();
-  await expect(page.locator('#menu-export-full')).toContainText('full backup');
-  await expect(page.locator('#menu-export-full')).toBeDisabled();
-  await expect(page.locator('#menu-export-user-ir')).toContainText('User');
-  await expect(page.locator('#menu-export-user-ir')).toBeDisabled();
+  await expect(page.locator('#menu-export-pgb')).toContainText('Export .pgb');
+  await expect(page.locator('#menu-export-pgb')).toBeDisabled();
+  await expect(page.locator('#menu-export-full')).toHaveCount(0);
+  await expect(page.locator('#menu-export-user-ir')).toHaveCount(0);
   await page.keyboard.press('Escape');
 });
 

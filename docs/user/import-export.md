@@ -46,6 +46,9 @@ fields. Unknown fields are preserved even when not displayed.
 
 ## 4. Backups
 
+Full and User-library `.pgbak` backups are exported from the general
+**Import/Export** dialog (Export tab), not the preset menu.
+
 - **Full backup (`.pgbak`):** both setlists, every non-empty slot, raw bodies.
 - **Partial backup (`.pgbak`):** one setlist or a chosen set of slots.
 - **Backup file import/export (`.pgb`):** the vendor container. On export you
