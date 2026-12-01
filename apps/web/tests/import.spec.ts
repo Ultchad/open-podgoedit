@@ -289,6 +289,29 @@ test('opens .pgp and .pgb files without device writes', async ({ page }) => {
 });
 
 
+test('labels a standard POD Go (0x210007) preset by name', async ({ page }) => {
+  // Community/official-app presets carry device 0x210007 (the standard POD Go
+  // id); it must read as "POD Go", not a raw "device 0x210007".
+  const pgp = presetDocument('Standard Go');
+  pgp.data.device = 2162695;
+  pgp.data.device_version = 0x01110000;
+  pgp.data.meta.build_sha = 'v1.10-113-gb7e0145';
+
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+
+  await page.locator('#import-edit-file').click();
+  await page.locator('#import-file').setInputFiles({
+    name: 'Standard Go.pgp',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(pgp)),
+  });
+  await expect(page.locator('#import-preset-name')).toHaveText('Standard Go');
+  await expect(page.locator('#import-summary')).toContainText(
+    'POD Go (0x210007) / 1.11',
+  );
+});
+
 test('edits an imported preset offline and exports a .pgp', async ({ page }) => {
   const pgp = presetDocument('Test Clean');
   // An unknown field must survive the round trip untouched.
