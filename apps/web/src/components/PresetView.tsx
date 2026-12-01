@@ -89,9 +89,6 @@ interface Props {
   canSave: boolean;
   onSave: () => void;
   saveTitle: string;
-  /** The working copy came from a `.pgb` backup that can be rebuilt. */
-  canExportBackup: boolean;
-  onExportBackup: () => void;
   canRename: boolean;
   onRename: () => void;
 }
@@ -133,8 +130,6 @@ export default function PresetView({
   canSave,
   onSave,
   saveTitle,
-  canExportBackup,
-  onExportBackup,
   // canRename,
   // onRename,
 }: Props) {
@@ -644,18 +639,6 @@ export default function PresetView({
               </svg>
             </button>
           </div>
-          {canExportBackup && (
-            <button
-              id="export-pgb"
-              type="button"
-              className="toolbar-button"
-              disabled={busy}
-              title="Download the imported backup with this slot updated (works offline)"
-              onClick={onExportBackup}
-            >
-              Export .pgb
-            </button>
-          )}
         </div>
       </div>
 

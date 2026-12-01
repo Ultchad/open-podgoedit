@@ -39,15 +39,17 @@ fields. Unknown fields are preserved even when not displayed.
 
 1. Select a preset.
 2. Right-click it (or open the **⋯** menu next to the preset name) and choose
-   **Export .pgp** (portable). When the preset was opened from a `.pgb` backup,
-   the toolbar also offers **Export .pgb** to rebuild the backup it came from,
-   and Developer tools has **Download preset** for the raw blob.
+   **Export .pgp** (portable). Developer tools has **Download preset** for the
+   raw blob; to rebuild the `.pgb` backup the preset came from, open
+   **Import/Export** → **Export** and choose the **Backup (.pgb)** scope.
 3. The browser downloads the file; nothing is uploaded.
 
 ## 4. Backups
 
 Full and User-library `.pgbak` backups are exported from the general
-**Import/Export** dialog (Export tab), not the preset menu.
+**Import/Export** dialog (Export tab), not the preset menu. The same tab offers
+the **Backup (.pgb)** scope, which rebuilds the imported `.pgb` with the open
+preset's slot updated (enabled only when the preset was opened from a `.pgb`).
 
 - **Full backup (`.pgbak`):** both setlists, every non-empty slot, raw bodies.
 - **Partial backup (`.pgbak`):** one setlist or a chosen set of slots.
