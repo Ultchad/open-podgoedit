@@ -215,9 +215,26 @@ code {
   color: var(--text-dim);
 }
 
+/* The ready badge opens the system-info panel. */
+button.badge {
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+button.badge:hover {
+  filter: brightness(1.15);
+}
+
+button.badge:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
 /* --- device card --------------------------------------------------------- */
 
-.device-card {
+.device-card,
+.info-card {
   border: 1px solid #2a2d31;
   border-radius: 10px;
   background: #141518;
@@ -254,6 +271,33 @@ code {
   margin: 0.6rem 0.95rem 0;
   color: var(--text-dim);
   font-size: 0.78rem;
+}
+
+/* System info (Developer tools). */
+.system-info {
+  scroll-margin-top: 1rem;
+}
+
+.info-grid {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.3rem 0.9rem;
+  margin: 0.7rem 0.95rem 0;
+  font-size: 0.78rem;
+}
+
+.info-grid dt {
+  color: var(--text-dim);
+}
+
+.info-grid dd {
+  margin: 0;
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+}
+
+.info-privacy {
+  margin: 0.65rem 0.95rem 0.8rem;
 }
 
 .progress {
@@ -2502,6 +2546,7 @@ dl.save-backup-info dd {
 }
 
 .developer-tools .device-card,
+.developer-tools .info-card,
 .developer-tools .feature-card {
   margin-bottom: 0.7rem;
 }

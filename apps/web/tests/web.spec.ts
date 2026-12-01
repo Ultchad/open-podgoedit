@@ -100,6 +100,40 @@ test('offers a .pgb import when a factory preset is opened offline', async ({
   await expect(notice).toHaveCount(0);
 });
 
+test('opens system info from the WASM badge and copies it', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  const badge = page.locator('header .badge.ready');
+  await expect(badge).toHaveText(/WASM ready/);
+
+  // The badge is the shortcut into Developer tools → System info.
+  await badge.click();
+  await expect(page.locator('#developer-tools')).toHaveJSProperty(
+    'open',
+    true,
+  );
+  const info = page.locator('#system-info');
+  await expect(info).toBeVisible();
+  await expect(info).toContainText('WASM core');
+  await expect(info).toContainText(/v\d+\.\d+\.\d+/);
+  await expect(info).toContainText('Linear memory');
+  await expect(info).toContainText('Secure context');
+  await expect(info).toContainText('Transport');
+
+  // Copy info produces a bug-report-ready block with the same values.
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const copy = page.locator('#copy-system-info');
+  await copy.click();
+  await expect(copy).toHaveText('Copied');
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain('POD Go Editor — system info');
+  expect(copied).toContain('WASM core: v');
+  expect(copied).toContain('Linear memory:');
+  expect(copied).toContain('Privacy: everything is read in this browser tab');
+});
+
 test('keeps Save in the toolbar and Export in the preset menu', async ({
   page,
 }) => {

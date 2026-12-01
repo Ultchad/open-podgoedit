@@ -53,6 +53,11 @@ preset names may be personal.
 
 ## Reporting a bug
 
+Click the **WASM ready** badge in the header to open **Developer tools →
+System info**, then use **Copy info** to include the app and WASM versions,
+linear memory, browser and transport details. The **Copy log** button next to
+the diagnostics log captures the session trace.
+
 Include:
 
 - platform and version,
