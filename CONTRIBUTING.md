@@ -36,6 +36,11 @@ Thanks for helping build an open, unofficial POD Go editor.
   `main` is updated only by merging the reviewed `dev → main` pull request.
 - Test and review on `dev` first. Merge `dev` to `main` only after CI is green
   and the changes have been reviewed.
+- **Documentation-only changes** (for example `docs/`, `CHANGELOG.md` or
+  `README.md` with no code or generated artifacts) may be merged into `dev`
+  directly and do **not** need their own `dev → main` pull request. They reach
+  `main` with the next batched `dev → main` PR. Code changes still go through
+  the normal PR flow.
 - Keep the local `main` in sync with `origin/main`; do not force-push shared
   branches.
 
