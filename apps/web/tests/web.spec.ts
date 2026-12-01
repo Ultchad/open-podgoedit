@@ -79,6 +79,27 @@ test('loads factory names and a default User preset offline', async ({
   expect(errors).toEqual([]);
 });
 
+test('offers a .pgb import when a factory preset is opened offline', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+
+  // Factory bodies are not bundled, so opening one offline explains why and
+  // offers the offline path: import a .pgb and edit its factory presets.
+  await page.getByRole('tab', { name: /^Factory/ }).click();
+  await page.locator('.preset-item[data-setlist="0"]').first().click();
+  const notice = page.locator('#save-notice');
+  await expect(notice).toContainText('Factory preset bodies are not bundled');
+  const action = page.locator('#notice-action');
+  await expect(action).toHaveText('Import a .pgb…');
+
+  await action.click();
+  await expect(page.locator('#import-dialog-title')).toBeVisible();
+  await expect(page.locator('#import-file')).toBeAttached();
+  await expect(notice).toHaveCount(0);
+});
+
 test('keeps Save in the toolbar and Export in the preset menu', async ({
   page,
 }) => {

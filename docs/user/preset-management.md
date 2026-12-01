@@ -31,6 +31,11 @@
   models, op 30 for parameters, then op 71 to store the preset).
 - **Edit copy** builds an editable offline copy instead. The copy exports as
   `.pgp`; this build cannot write a preset body back to the pedal.
+- **Factory presets offline.** Only their names are bundled, not the tone
+  bodies. Clicking one offline offers **Import a .pgb…**, which opens the
+  import dialog; import a backup with **Factory presets** ticked and they become
+  editable User copies. With the pedal connected, open the factory preset and
+  use **Edit copy**.
 - **Assign a controller to a parameter** (Snapshots, EXP 1/2, or a footswitch).
   On an offline copy or an imported preset the controller button next to a
   parameter name opens a menu with **None · Snapshots · EXP 1 · EXP 2 ·

@@ -6,6 +6,10 @@ semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+- **Factory presets explain the offline path.** Factory preset bodies are not
+  bundled, so clicking one offline now offers **Import a .pgb…** in the notice,
+  opening the import dialog so a backup's factory presets can be brought in as
+  editable User copies.
 - **Preset menu trimmed; backup export moved.** The preset right-click/⋯ menu
   now offers a single **Export .pgp** item. The **Backup (.pgb)** rebuild of the
   imported backup (previously a toolbar button and menu item) is now a scope in

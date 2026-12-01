@@ -2350,6 +2350,26 @@ dl.save-backup-info dd {
   color: #e3b341;
 }
 
+.notice-action {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.notice-action:hover {
+  color: #fff;
+}
+
+.notice-action:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
 /* --- context menu -------------------------------------------------------- */
 
 .context-menu {

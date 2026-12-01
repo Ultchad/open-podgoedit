@@ -252,6 +252,8 @@ const HISTORY_LIMIT = 50;
 interface Notice {
   kind: 'error' | 'info';
   text: string;
+  /** Optional inline action, e.g. opening the import dialog. */
+  action?: { label: string; run: () => void };
 }
 
 /** 128 User entries with one seeded preset and empty names elsewhere. */
@@ -2569,8 +2571,16 @@ export default function App() {
     setSaveNotice({
       kind: 'info',
       text:
-        'Factory preset bodies are not bundled. Connect the pedal to read ' +
-        'this preset, or edit and export the User preset instead.',
+        'Factory preset bodies are not bundled. Import a .pgb backup to edit ' +
+        'factory presets offline, or connect the pedal to read this preset.',
+      action: {
+        label: 'Import a .pgb…',
+        run: () => {
+          setSaveNotice(null);
+          setImportTarget(null);
+          setImportOpen(true);
+        },
+      },
     });
   }
 
@@ -6544,6 +6554,19 @@ export default function App() {
           role="alert"
         >
           {saveNotice.text}
+          {saveNotice.action && (
+            <>
+              {' '}
+              <button
+                id="notice-action"
+                type="button"
+                className="notice-action"
+                onClick={saveNotice.action.run}
+              >
+                {saveNotice.action.label}
+              </button>
+            </>
+          )}
         </p>
       )}
 
