@@ -25,7 +25,7 @@ worked around.
 
 Back up a dedicated User slot as `.pgb`, connect the pedal, read the active
 preset, then verify each write leaves the editor and persists after **Save**
-and recall.
+and recall. The three PR #66 fixes have a step-by-step retest checklist in §6.
 
 - **Source: our Web UI.** Effect displacement (op 21) — **retest after the
   2026-12-01 fix.** Enable
@@ -66,7 +66,8 @@ and recall.
 Reproduce in **POD Go Edit**, capture the frames, and record the evidence.
 
 - **Source: official app.** Bypass-footswitch **removal** — no captured write
-  exists yet (op-31/33 are notifications; only op 56 assign is known).
+  exists yet (op-31/33 are notifications; only op 56 assign is known). See
+  §6.5 for the capture and comparison steps.
 - **Source: official app.** Op 40 (set_model), op 5 body copy, op 9/86/113 and
   the final op 254 traffic — semantics not yet confirmed.
 - **Source: official app.** Clearing or purging a slot (no operation proven; a
@@ -125,3 +126,104 @@ These fixes are in the tree but still need the retests above on hardware.
      the pedal did not expect.
 - **Full `.pgbak` backup and restore** remain untested; nothing in this pass
   changes that path.
+- **Controller removal (op 36) was ignored, too.** The 2026-12-01 pass reported
+  *Not removed on pedal*. The existing `podgo-snapshots.pcapng` capture shows
+  the official app sending op 36 with write-channel command byte `0x0c`, while
+  our encoder uses `0x04`; the bodies otherwise match. Fix and retest per
+  §6.6. Bypass-footswitch removal still needs an official-app capture (§6.5).
+
+## 6. Retest checklist after PR #66
+
+The three fixes merged in PR #66 are not hardware-validated yet. Back up a
+dedicated User slot as `.pgb` first, run the checks in order, and record each
+result in §4. Only the checks marked **capture required** need new USB traffic.
+
+### 6.1 Input stage parameters load and edit
+
+1. Connect, read the active preset, then click the **Input** stage.
+2. **Pass if:** the inspector shows the preset's real values, not zeros —
+   **Input Gate** reflects the preset, **Threshold** is a real dB value (the
+   test fixture is `-48`), and **Decay** is non-zero (`0.5`). The thumbs and
+   number fields must be movable.
+3. Set **Threshold** to `-40 dB`, **Decay** to `0.3 s` and enable **Input
+   Gate**; the pedal's input screen must match.
+4. **Save**, recall another preset, then recall this one back: the values must
+   persist.
+5. **If it fails:** capture USBPcap while opening the preset and moving one
+   slider. Keep the object-22 read and the op-30 frame, and note whether the
+   inspector shows zero (decode bug) or moves without reaching the pedal
+   (write bug).
+
+### 6.2 Output stage parameters load and edit
+
+1. Click the **Output** stage.
+2. **Pass if:** **Pan** starts near `0.5` (centre) and **Level** starts near
+   `0 dB` (unity), not zero, and both are movable.
+3. Set **Pan** to hard left (`0`), **Level** to `-6 dB`; the pedal's output
+   screen must match. Save and recall as in 6.1.
+4. **If it fails:** same capture as 6.1, keeping the last op-30 frame.
+
+### 6.3 Input-type labels
+
+1. Click **Input** → **Input type**.
+2. Select each option in this exact order: **Guitar**, **Wireless**,
+   **Guitar + Wireless**, **USB 3/4**. For each, confirm the pedal's input
+   source matches the label (not the next one).
+3. Cycle the list twice; no label may drift.
+4. **Pass if:** every label matches the pedal and the index order stays
+   `1, 2, 3, 4`.
+5. **If it fails:** capture USBPcap op-42 frames and note the label chosen
+   against the index sent.
+
+### 6.4 Effect displacement (op 21)
+
+1. *Developer tools → Feature in Deployment →* **Effect displacement** ON.
+2. Right-click a middle effect → **Move right**. Expect the log line
+   `Live: moved block … with operation 21`, the pedal's chain order to shift by
+   one, and the editor tiles to match.
+3. Move it back left, then **Save**, recall another preset, recall back; the
+   order must persist.
+4. Confirm **Move left** is disabled on the first processing slot and **Move
+   right** on the last.
+5. **If it fails:** capture USBPcap of the whole upload. Record whether the
+   status `{102, 103: 1}` arrives, the cursor carried by every frame, and where
+   the stream stops. If the pedal freezes, power-cycle and keep the capture —
+   do not retry in a loop.
+
+### 6.5 Remove a bypass footswitch — **capture required**
+
+The 2026-12-01 pass reported *Not removed on pedal*, and no captured write for
+the removal exists. Do this before changing code:
+
+1. In **POD Go Edit**, assign a bypass footswitch to a block, then remove that
+   assignment **while capturing with USBPcap**; save it as
+   `reverse/exports/podgo-remove-bypass.pcapng`.
+2. Record the opcode(s), the `{98, …}` body and any follow-up
+   apply/refresh frames the official app sends.
+3. Add the finding to `docs/protocol/writes.md`, then change the removal path.
+4. Retest our Web UI removal and log it in §4.
+
+### 6.6 Remove an EXP/FS controller — existing capture, likely command byte
+
+The 2026-12-01 pass reported *Not removed on pedal*. **No new capture is
+needed:** `reverse/exports/podgo-snapshots.pcapng` already has two op-36
+removals (transactions 1009 and 1020). The body matches ours
+(`{98: block, 29: true, 26: 0, 28: param}`), but the official app sends op 36
+with write-channel command byte **`0x0c`**, while our encoder uses the normal
+**`0x04`**. That is the likely cause.
+
+1. Update the op-36 frame builder to command byte `0x0c` and add a golden
+   vector from the capture.
+2. On hardware, assign a controller, then remove it; the pedal must clear the
+   assignment.
+3. **If it still fails**, capture our op-36 next to the official removal and
+   compare every header byte.
+
+### 6.7 Captures still needed
+
+- `podgo-remove-bypass.pcapng` — official app, bypass-footswitch removal
+  (nothing captured yet).
+- The specific read/write captures named in 6.1–6.4, **only if those checks
+  fail**.
+
+No new capture is required for the three PR #66 fixes unless they fail.
