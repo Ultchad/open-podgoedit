@@ -6,6 +6,9 @@ semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+- **System info from the WASM badge.** Clicking the **WASM ready** badge opens
+  Developer tools → **System info**, showing app/WASM versions, WASM linear
+  memory, browser and transport details, plus **Copy info** for bug reports.
 - **Factory presets explain the offline path.** Factory preset bodies are not
   bundled, so clicking one offline now offers **Import a .pgb…** in the notice,
   opening the import dialog so a backup's factory presets can be brought in as
