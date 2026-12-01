@@ -360,9 +360,8 @@ pub const OP_BLOCK_FOCUS: u64 = 78;
 /// `{102: txn, 100: 42, 101: {98: 0, 51: <index>}}` while the user cycled
 /// Guitar+Wireless → Guitar → Wireless → USB 3/4 → Guitar+Wireless, with the
 /// pedal echoing an op-27 `{98, 51}`. Key `51` is the discrete input-type
-/// index (`1`, `2`, `4`, `3` in the captured cycle; the exact label pairing is
-/// inferred from the click order — `1` Guitar+Wireless, `2` Guitar, `4`
-/// Wireless, `3` USB 3/4). ITM: not hardware-validated.
+/// index; the label pairing was confirmed on hardware on 2026-12-01:
+/// `1` Guitar, `2` Wireless, `3` Guitar + Wireless, `4` USB 3/4.
 pub const OP_INPUT_TYPE: u64 = 42;
 
 /// Upload a whole chain (operation 21).
@@ -824,8 +823,8 @@ pub fn encode_block_focus(
 /// Build an input-type selection frame (operation 42).
 ///
 /// Sets the input stage's discrete input type (`{98: 0, 51: index}`). The
-/// index-to-label mapping is inferred from the 2026-11-30 capture. This is an
-/// ITM write (not hardware-validated from this build).
+/// index-to-label mapping (`1` Guitar, `2` Wireless, `3` Guitar + Wireless,
+/// `4` USB 3/4) was confirmed on hardware 2026-12-01.
 ///
 /// # Errors
 ///
@@ -1456,7 +1455,7 @@ mod tests {
 
     #[test]
     fn input_type_and_bool_param_match_the_captured_bodies() {
-        // op 42 `{98: 0, 51: 1}` from `podgo-input-parameter.pcapng` (Guitar+Wireless).
+        // op 42 `{98: 0, 51: 1}` from `podgo-input-parameter.pcapng` (Guitar).
         let frame = encode_input_type(0, 1, 1183, 0x5e, 0x2d46).unwrap();
         let parsed = Frame::parse(&frame).unwrap();
         let (value, _) = msgpack::decode_prefix(crate::open::payload(&parsed).unwrap()).unwrap();

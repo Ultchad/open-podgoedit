@@ -34,16 +34,24 @@ semantic versioning once it reaches 1.0.
   Rewrote the [manual testing list](docs/development/manual-testing-todo.md)
   to keep only **untested / next** checks, annotating each item with its source
   (**official app** vs **our Web UI**), and dropped the completed sections.
-- **Input/output stage parameters are editable.** The Input (Threshold, Decay,
-  **Input Gate** on/off) and Output (**Pan**, **Level**) stage parameters are
-  now editable, live on a connected pedal (op 30 on raw block **0** for the
-  input and the last raw index for the output) and in an offline copy
-  (writes `dsp0.input` / `dsp0.output`). Backed by the 2026-11-30
+- **Input/output stage parameters load and are editable.** The decoder now
+  reads the input/output params map correctly (`payload[7][4]` instead of
+  `payload[7]`), so the Input (Threshold, Decay, **Input Gate** on/off) and
+  Output (**Pan**, **Level**) values load instead of showing zero. They remain
+  editable live on a connected pedal (op 30 on raw block **0** for the input
+  and the last raw index for the output) and in an offline copy (writes
+  `dsp0.input` / `dsp0.output`). Backed by the 2026-11-30
   `podgo-input-parameter.pcapng` / `podgo-output-parameter.pcapng` captures.
-- **Input-type selector (op 42).** On a connected pedal's input stage, a new
-  **Input type** selector sends op 42 `{98: 0, 51: <index>}` to switch
-  Guitar + Wireless / Guitar / Wireless / USB 3/4 (index mapping inferred from
-  the capture). ITM: not yet hardware-validated.
+- **Input-type labels match the pedal.** Hardware confirmed the op-42 mapping
+  on 2026-12-01: `1 = Guitar`, `2 = Wireless`, `3 = Guitar + Wireless`,
+  `4 = USB 3/4`. The selector now uses those labels and order.
+- **Effect displacement (op 21) keeps one cursor and drains flow control.**
+  The chain upload now reads the pedal's per-frame grants before sending the
+  next frame, and all frames share the message-start cursor (advanced by 17
+  only once, when the upload completes). The previous flow advanced the cursor
+  on the first in-stream status, so later frames carried an unexpected cursor
+  and the pedal silently ignored the move. Still gated behind Developer tools
+  pending a hardware retest.
 - **Feature in Deployment section.** Developer tools now has a **Feature in
   Deployment** panel (off by default, persisted) with two toggles for
   camera-captured, not-yet-hardware-vetted live writes: **Effect displacement**
