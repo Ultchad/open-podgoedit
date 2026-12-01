@@ -1,5 +1,12 @@
 # Open POD Go Edit
 
+[![CI](https://github.com/Ultchad/open-podgoedit/actions/workflows/ci.yml/badge.svg)](https://github.com/Ultchad/open-podgoedit/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/Ultchad/open-podgoedit/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/Ultchad/open-podgoedit/actions/workflows/github-code-scanning/codeql)
+[![Deploy web UI to GitHub Pages](https://github.com/Ultchad/open-podgoedit/actions/workflows/pages.yml/badge.svg)](https://github.com/Ultchad/open-podgoedit/actions/workflows/pages.yml)
+[![Release](https://github.com/Ultchad/open-podgoedit/actions/workflows/release.yml/badge.svg)](https://github.com/Ultchad/open-podgoedit/actions/workflows/release.yml)
+[![Dependabot Updates](https://github.com/Ultchad/open-podgoedit/actions/workflows/dependabot/dependabot-updates/badge.svg)](https://github.com/Ultchad/open-podgoedit/actions/workflows/dependabot/dependabot-updates)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **▶ Try it now: [https://ultchad.github.io/open-podgoedit/](https://ultchad.github.io/open-podgoedit/)**
 
 An **unofficial**, open-source editor and preset manager for the **Line 6
