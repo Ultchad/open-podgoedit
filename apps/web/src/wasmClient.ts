@@ -15,13 +15,47 @@ import init, {
 import type { BackupVerify } from './types';
 
 let initialised: Promise<void> | null = null;
+let wasmMemory: WebAssembly.Memory | null = null;
+let initDurationMs: number | null = null;
 
 /** Initialise the WASM module once, even under React StrictMode. */
 export function initWasm(): Promise<void> {
   if (!initialised) {
-    initialised = init().then(() => undefined);
+    const started = performance.now();
+    initialised = init().then((output) => {
+      wasmMemory = output.memory;
+      initDurationMs = performance.now() - started;
+    });
   }
   return initialised;
+}
+
+/** Runtime details for the system-info panel. */
+export interface WasmRuntime {
+  /** Reserved linear memory, in bytes. Grows but never shrinks. */
+  memoryBytes: number;
+  /** WebAssembly pages (64 KiB each). */
+  memoryPages: number;
+  /** Module initialisation time, or `null` before/if unavailable. */
+  initMs: number | null;
+}
+
+/**
+ * Snapshot the WASM allocator state.
+ *
+ * `memory.buffer.byteLength` is the reserved linear memory, not live heap:
+ * WebAssembly memory only grows, so treat it as a high-water mark.
+ */
+export function wasmRuntime(): WasmRuntime | null {
+  if (!wasmMemory) {
+    return null;
+  }
+  const bytes = wasmMemory.buffer.byteLength;
+  return {
+    memoryBytes: bytes,
+    memoryPages: Math.round(bytes / 65536),
+    initMs: initDurationMs,
+  };
 }
 
 export function inspectPreset(bytes: Uint8Array): string {

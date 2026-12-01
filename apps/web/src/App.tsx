@@ -131,6 +131,7 @@ import {
 import SavePresetDialog, {
   type SaveBackup,
 } from './components/SavePresetDialog';
+import SystemInfo from './components/SystemInfo';
 
 /** Handle for the background event-channel poller. */
 interface LiveSyncSession {
@@ -399,6 +400,7 @@ export default function App() {
   const [deviceReport, setDeviceReport] = useState<DeviceReport | null>(null);
   const [log, setLog] = useState<string[]>([]);
   const [logCopied, setLogCopied] = useState(false);
+  const developerToolsRef = useRef<HTMLDetailsElement>(null);
 
   const appendLog = useCallback((message: string) => {
     const stamp = new Date().toISOString().slice(11, 23);
@@ -6245,6 +6247,25 @@ export default function App() {
     }
   }
 
+  /**
+   * Open Developer tools and bring the WASM/system details into view.
+   *
+   * The badge lives in the header, so without this the panel is easy to miss.
+   */
+  function openSystemInfo() {
+    if (developerToolsRef.current) {
+      developerToolsRef.current.open = true;
+    }
+    window.requestAnimationFrame(() => {
+      document
+        .getElementById('system-info')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      document
+        .getElementById('copy-system-info')
+        ?.focus({ preventScroll: true });
+    });
+  }
+
   function downloadPreset() {
     if (!presetBlob) {
       return;
@@ -6434,7 +6455,7 @@ export default function App() {
             <h1>
               POD Go <span>Editor</span>
             </h1>
-            <ModuleBadge module={module} />
+            <ModuleBadge module={module} onOpen={openSystemInfo} />
             {shellBridge?.outdated && (
               <span
                 id="shell-bridge-warning"
@@ -6689,7 +6710,11 @@ export default function App() {
         </section>
       </div>
 
-      <details className="developer-tools" id="developer-tools">
+      <details
+        className="developer-tools"
+        id="developer-tools"
+        ref={developerToolsRef}
+      >
         <summary>Developer tools — pedal reads, backups and raw reports</summary>
         <p className="hint">
           Everything here is for diagnostics and pedal-only operations. Normal
@@ -6835,6 +6860,13 @@ export default function App() {
             </div>
           )}
         </section>
+
+        <SystemInfo
+          coreVersion={module.status === 'ready' ? module.version : null}
+          shell={androidShell ? 'android' : desktopShell ? 'desktop' : 'web'}
+          webusbSupported={usbSupported}
+          device={deviceInfo}
+        />
 
         <section className="feature-card" aria-label="Feature in Deployment">
           <div className="panel-head">
@@ -7064,7 +7096,13 @@ export default function App() {
   );
 }
 
-function ModuleBadge({ module }: { module: ModuleState }) {
+function ModuleBadge({
+  module,
+  onOpen,
+}: {
+  module: ModuleState;
+  onOpen: () => void;
+}) {
   if (module.status === 'loading') {
     return (
       <span className="badge loading" title="Loading WASM…">
@@ -7080,9 +7118,15 @@ function ModuleBadge({ module }: { module: ModuleState }) {
     );
   }
   return (
-    <span className="badge ready" title={`WASM ready · v${module.version}`}>
+    <button
+      type="button"
+      className="badge ready"
+      title={`WASM ready · v${module.version} — click for system info`}
+      aria-label={`WASM ready, version ${module.version}. Show system info.`}
+      onClick={onOpen}
+    >
       <span className="badge-text">WASM ready · v{module.version}</span>
-    </span>
+    </button>
   );
 }
 

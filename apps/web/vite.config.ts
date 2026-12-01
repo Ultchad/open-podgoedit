@@ -9,6 +9,15 @@ import { defineConfig, type Plugin } from 'vite';
 const here = fileURLToPath(new URL('.', import.meta.url));
 const SW_TEMPLATE = readFileSync(join(here, 'scripts/sw.template.js'), 'utf8');
 
+// The header badge reports the Rust core version; the system-info panel also
+// shows the web bundle version. Inject it once at build time so `package.json`
+// stays the single source of truth.
+const APP_VERSION = (
+  JSON.parse(readFileSync(join(here, 'package.json'), 'utf8')) as {
+    version: string;
+  }
+).version;
+
 /** Every file below `dir`, as POSIX paths relative to it. */
 async function listFiles(dir: string, root = dir): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true });
@@ -85,6 +94,9 @@ function offlineServiceWorker(): Plugin {
 
 export default defineConfig({
   plugins: [react(), offlineServiceWorker()],
+  define: {
+    __APP_VERSION__: JSON.stringify(APP_VERSION),
+  },
   // GitHub Pages serves a project site under `/<repository>/`. Build with
   // `VITE_BASE=./` for a path-independent bundle; local dev keeps `/`.
   base: process.env.VITE_BASE || '/',
