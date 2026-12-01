@@ -84,6 +84,6 @@ Reproduce in **POD Go Edit**, capture the frames, and record the evidence.
 
 ## 4. Validation log
 
-| Date | OS | Firmware | Test | Source | Result | Proof |
-|---|---|---|---|---|---|---|
-| aaaa-mm-jj | | | | official app / our Web UI | | |
+| Date       | OS | Firmware | Test | Source                    | Result | Proof |
+|------------|----|----------|------|---------------------------|--------|-------|
+| aaaa-mm-jj |    |          |      | official app / our Web UI |        |       |
