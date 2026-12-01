@@ -395,14 +395,26 @@ write channel:
 | status (`{102, 103: 1, 104: nil}`) | — | +17 |
 
 The header length field is `frame length - 8` on every frame, and outgoing
-packets are padded to 512 bytes. The pedal may answer the status while the
-stream is still being written; bare per-frame acknowledgements are ignored.
-The official editor actually flushes 512-byte windows (a 496-byte frame plus
-a 16-byte continuation), but the device reassembles by the declared length,
-so the 488/496 split above is equivalent. A missing per-frame acknowledgement
-does **not** abort the upload: the flow keeps sending and only requires the
-final `{102, 103}` status. That matters because an early abort used to trigger
-a fresh handshake while the pedal was still mid-stream.
+packets are padded to 512 bytes. The official editor flushes 512-byte windows
+(a 496-byte frame plus a 16-byte continuation), but the device reassembles by
+the declared length, so the 488/496 split above is equivalent.
+
+Two details of the capture matter for the pedal applying the upload:
+
+- **Every frame is followed by a read.** The pedal grants flow-control credits
+  per frame (`cmd 0x08`) and sends the framed `{102, 103}` status somewhere in
+  the stream. Not draining those responses leaves the write channel out of
+  sync and the upload is silently ignored even though every byte was sent.
+- **All frames share one cursor.** The cursor stays at the message-start value
+  for the whole upload and advances by 17 only once, after the message
+  completes (`0x1f19` for both uploads in `podgo-move-effect.pcapng`, then
+  `0x1f2a` for the following message). Advancing it after each in-stream
+  status gives later frames a cursor the pedal does not expect.
+
+A read that times out between frames does **not** abort the upload; only a
+stream that was fully sent without ever producing the status fails. That keeps
+an early abort from triggering a fresh handshake while the pedal is still
+mid-stream.
 
 Reordering is the only way to change the chain order. The editor re-reads
 object 22 first (a stale copy would undo live parameter edits), then the Rust
