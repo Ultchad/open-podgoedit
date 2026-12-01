@@ -647,9 +647,8 @@ export async function focusBlock(
 /**
  * Set the input stage's discrete input type (operation 42).
  *
- * `index` is the capture's input-type index (`1` Guitar+Wireless, `2` Guitar,
- * `4` Wireless, `3` USB 3/4 — inferred from the 2026-11-30 capture). ITM: not
- * yet hardware-validated.
+ * `index` is the pedal's input-type index (`1` Guitar, `2` Wireless,
+ * `3` Guitar + Wireless, `4` USB 3/4 — confirmed on hardware 2026-12-01).
  */
 export async function writeInputType(
   device: PodgoConnection,

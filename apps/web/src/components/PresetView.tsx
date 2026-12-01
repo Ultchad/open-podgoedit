@@ -306,6 +306,12 @@ export default function PresetView({
     menuEntry?.kind === 'block' ||
     menuEntry?.kind === 'looper' ||
     menuEntry?.kind === 'empty';
+  // Input/output are fixed ends, so the outermost processing slots cannot move
+  // further out.
+  const atFirstSlot = blockMenu ? blockMenu.index <= 0 : true;
+  const atLastSlot = blockMenu
+    ? blockMenu.index >= processing.length - 1
+    : true;
   const menuItems: PresetMenuEntry[] = blockMenu
     ? [
         {
@@ -334,7 +340,7 @@ export default function PresetView({
           id: 'block-menu-move-left',
           label: 'Move left',
           hint: canMoveLive ? undefined : 'Disabled: awaiting pedal test',
-          disabled: !canMoveLive || menuEmpty,
+          disabled: !canMoveLive || menuEmpty || atFirstSlot,
           title: canMoveLive
             ? 'Move this effect one slot left on the pedal (op 21)'
             : 'Reordering the chain on the pedal (op 21) is disabled until a ' +
@@ -345,7 +351,7 @@ export default function PresetView({
           id: 'block-menu-move-right',
           label: 'Move right',
           hint: canMoveLive ? undefined : 'Disabled: awaiting pedal test',
-          disabled: !canMoveLive || menuEmpty,
+          disabled: !canMoveLive || menuEmpty || atLastSlot,
           title: canMoveLive
             ? 'Move this effect one slot right on the pedal (op 21)'
             : 'Reordering the chain on the pedal (op 21) is disabled until a ' +

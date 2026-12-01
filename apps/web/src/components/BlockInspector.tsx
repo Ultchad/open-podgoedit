@@ -331,10 +331,10 @@ export default function BlockInspector({
                   onSetInputType(Number(event.target.value))
                 }
               >
-                <option value={1}>Guitar + Wireless</option>
-                <option value={2}>Guitar</option>
-                <option value={4}>Wireless</option>
-                <option value={3}>USB 3/4</option>
+                <option value={1}>Guitar</option>
+                <option value={2}>Wireless</option>
+                <option value={3}>Guitar + Wireless</option>
+                <option value={4}>USB 3/4</option>
               </select>
             </label>
           )}

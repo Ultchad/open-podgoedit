@@ -35,6 +35,10 @@ use wasm_bindgen::prelude::*;
 const WRITE_TIMEOUT_MS: u32 = 2_000;
 /// Drain timeout while waiting for the framed status echo.
 const WRITE_DRAIN_MS: u32 = 250;
+/// Short drain between op-21 frames: the pedal grants credits within a few
+/// milliseconds, so this only has to outlast the per-frame flow-control
+/// responses before the next frame is sent.
+const CHAIN_DRAIN_MS: u32 = 80;
 /// Timeout granted to the op-21 status, which the pedal sends while the stream
 /// is still being written.
 const CHAIN_STATUS_TIMEOUT_MS: u32 = 2_000;
@@ -1934,7 +1938,13 @@ impl ChainWriteFlow {
     pub fn timeout_ms(&self) -> u32 {
         match self.stage {
             ChainStage::Handshake(_) => WRITE_TIMEOUT_MS,
-            ChainStage::Stream if self.position >= self.total => CHAIN_STATUS_TIMEOUT_MS,
+            // Until the status arrives, the final read is the one that may have
+            // to wait for the pedal; afterwards the reads are only draining
+            // leftover flow-control grants.
+            ChainStage::Stream if self.position >= self.total && !self.status_seen => {
+                CHAIN_STATUS_TIMEOUT_MS
+            }
+            ChainStage::Stream => CHAIN_DRAIN_MS,
             _ => WRITE_DRAIN_MS,
         }
     }
@@ -1955,9 +1965,9 @@ impl ChainWriteFlow {
             }
             ChainStage::Stream => {
                 if self.position >= self.total {
-                    // Every frame is out. Once the status was seen the flow is
-                    // over; until then only the status is still missing.
-                    self.needs_response = !self.status_seen;
+                    // Every frame is out: drain the pedal's remaining grants
+                    // until it goes quiet, then finish on the read timeout.
+                    self.needs_response = true;
                     return None;
                 }
                 let first = self.position == 0;
@@ -1983,13 +1993,10 @@ impl ChainWriteFlow {
                 self.position += chunk;
                 self.seq = self.seq.wrapping_add(1);
                 self.waiting = true;
-                self.maybe_finish();
-                if self.stage == ChainStage::Done {
-                    return None;
-                }
-                // Every frame is acknowledged, so a read follows each one until
-                // the pedal sends the framed status.
-                self.needs_response = !self.status_seen;
+                // The pedal grants credits per frame; not draining every grant
+                // desynchronises flow control and the upload is silently
+                // ignored even though the write itself succeeds.
+                self.needs_response = true;
                 Some(frame)
             }
             ChainStage::Done => None,
@@ -2029,7 +2036,9 @@ impl ChainWriteFlow {
             }
             ChainStage::Stream => {
                 let Some(status) = decode_write_status(bytes) else {
-                    // Bare per-frame acknowledgement: the stream continues.
+                    // Bare per-frame acknowledgement, cursor grant or unrelated
+                    // notification: keep draining before the next frame.
+                    self.needs_response = true;
                     return Ok(());
                 };
                 if status.status != 0 && status.status != 1 {
@@ -2042,8 +2051,12 @@ impl ChainWriteFlow {
                 }
                 self.status_seen = true;
                 self.waiting = false;
-                self.cursor = self.cursor.wrapping_add(CHAIN_CURSOR_ADVANCE);
-                self.maybe_finish();
+                // Every frame of one upload shares the same cursor; the
+                // captured editor only advances it once, after the whole
+                // message, so the next command starts 17 bytes further on.
+                // Keep reading until the pedal goes quiet: a status can arrive
+                // while frames remain, and later grants must still be drained.
+                self.needs_response = true;
                 Ok(())
             }
             ChainStage::Done => Err("chain flow is already finished".to_owned()),
@@ -2072,6 +2085,9 @@ impl ChainWriteFlow {
         self.waiting = false;
         self.needs_response = false;
         if self.status_seen {
+            // The status arrived; a quiet pedal after the last frame means the
+            // whole stream was acknowledged.
+            self.maybe_finish();
             return Ok(());
         }
         if self.stage == ChainStage::Stream && self.position < self.total {
@@ -2123,6 +2139,9 @@ impl ChainWriteFlow {
         if self.stage == ChainStage::Stream && self.position >= self.total && self.status_seen {
             self.stage = ChainStage::Done;
             self.outcome = Some(Ok(()));
+            // The framed status advances the cursor once per message, not once
+            // per streamed frame (all frames share the message-start cursor).
+            self.cursor = self.cursor.wrapping_add(CHAIN_CURSOR_ADVANCE);
         }
     }
 
@@ -2428,7 +2447,7 @@ mod tests {
     }
 
     #[test]
-    fn chain_flow_streams_every_frame_and_needs_the_status() {
+    fn chain_flow_drains_every_frame_until_the_stream_and_status_are_done() {
         let blob = vec![0x5au8; 1200];
         let mut flow = ChainWriteFlow::new(&blob, 7).unwrap();
         for _ in 0..4 {
@@ -2446,30 +2465,31 @@ mod tests {
                     parsed.header()[12..16].try_into().unwrap(),
                 ));
                 frames.push(frame);
-                if flow.expects_response() {
-                    // The pedal acknowledges every frame; the accept status
-                    // arrives with one of them while the stream is running.
-                    let response: Vec<u8> = if frames.len() == 2 {
-                        framed_status(7, 1, None)
-                    } else {
-                        vec![0u8; 16]
-                    };
-                    flow.accept_response(&response).unwrap();
+                // Every frame is followed by a read, including after the status
+                // was seen mid-stream: the remaining grants still need draining.
+                assert!(flow.expects_response());
+                if frames.len() == 2 {
+                    // The status can arrive while frames remain.
+                    flow.accept_response(&framed_status(7, 1, None)).unwrap();
                 }
+                // The read that ends the per-frame drain is the timeout.
+                flow.accept_timeout().unwrap();
                 continue;
             }
             if flow.expects_response() {
-                // The status arrives last, after every frame.
-                flow.accept_response(&framed_status(7, 1, None)).unwrap();
+                // The status was already seen mid-stream, so the final drain
+                // times out and finishes the flow.
+                flow.accept_timeout().unwrap();
             }
         }
 
         assert_eq!(flow.result_json().as_deref(), Some("{\"ok\":true}"));
-        // Two frames cancelled the scenario: the status arrives with the
-        // second one, so the flow can finish as soon as the stream ends.
-        assert_eq!(frames.len(), 2);
-        assert_eq!(cursors[0], WRITE_OPEN_2_CURSOR + 17);
-        assert_eq!(cursors[1], WRITE_OPEN_2_CURSOR + 17);
+        // The status arrived with the second frame; the flow still sent every
+        // frame of the body instead of stopping early.
+        assert_eq!(frames.len(), 3);
+        assert!(cursors
+            .iter()
+            .all(|cursor| *cursor == WRITE_OPEN_2_CURSOR + 17));
     }
 
     #[test]
@@ -2494,8 +2514,10 @@ mod tests {
         assert!(sent > 1);
         assert!(flow.expects_response());
 
-        // Only the status is missing now; a final timeout would still fail.
+        // Only the status is missing now; the status then a final quiet drain.
         flow.accept_response(&framed_status(7, 1, None)).unwrap();
+        assert!(flow.expects_response());
+        flow.accept_timeout().unwrap();
         assert!(flow.is_finished());
         assert_eq!(flow.result_json().as_deref(), Some("{\"ok\":true}"));
     }

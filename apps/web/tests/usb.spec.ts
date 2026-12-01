@@ -2550,6 +2550,78 @@ test('keeps the pedal move disabled until a hardware test', async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
+test('streams one op-21 chain upload with a single cursor when effect displacement is enabled', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => errors.push(error.message));
+
+  const fixture = smallSetlist(['Lead A', 'Lead B']);
+  const preset = readFileSync(
+    new URL('../public/fixtures/spec02_obj22_blob.bin', import.meta.url),
+  ).toString('base64');
+  await page.addInitScript(fakeWebUsb, { fixture, preset });
+
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  await openDevTools(page);
+  await page.locator('#connect').click();
+  await expect(page.locator('.device-card .badge')).toHaveText(
+    /POD Go \(fake\)/,
+  );
+
+  await page.locator('#feature-move').check();
+  await page.locator('.block-tile').nth(2).click({ button: 'right' });
+  await page.locator('#block-menu-move-right').click();
+
+  // The fake pedal records the reassembled container once every frame arrived.
+  const received = await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __podgoChain?: number }).__podgoChain ?? 0,
+      ),
+    )
+    .toBeGreaterThan(0);
+  void received;
+
+  const frames = await page.evaluate(
+    () =>
+      (window as unknown as { __podgoWrites?: number[][] }).__podgoWrites ?? [],
+  );
+  // Chain frames are op-21 write-channel frames after the 16-byte header.
+  const chainFrames = frames.filter(
+    (frame) =>
+      frame.length > 24 &&
+      frame[4] === 0x80 &&
+      frame[5] === 0x10 &&
+      frame[11] === 4,
+  );
+  expect(chainFrames.length).toBeGreaterThan(1);
+  const cursor = (frame: number[]) =>
+    (frame[12] |
+      (frame[13] << 8) |
+      (frame[14] << 16) |
+      (frame[15] << 24)) >>>
+    0;
+  // Every frame of one message shares the message-start cursor; advancing it
+  // per in-stream status is what made the pedal ignore the move.
+  expect(new Set(chainFrames.map(cursor)).size).toBe(1);
+  const raw = await page.evaluate(
+    () =>
+      (window as unknown as { __podgoChainRaw?: number[] }).__podgoChainRaw ??
+      [],
+  );
+  // The move adds the official 128-byte scratch list under key 12.
+  expect(raw.length).toBeGreaterThan(3823);
+  expect(errors).toEqual([]);
+});
+
 /**
  * Hardware report: "copy to another preset" did nothing. Copying the preset
  * the pedal has active must store its edit buffer with operation 71 instead
@@ -3938,8 +4010,15 @@ test('input-type selector sends op 42 on the connected input stage', async ({
   await page.locator('.chain-end').first().click();
   const selector = page.locator('.input-type select');
   await expect(selector).toBeVisible();
+  // Label/index mapping confirmed on hardware 2026-12-01.
+  await expect(selector.locator('option')).toHaveText([
+    'Guitar',
+    'Wireless',
+    'Guitar + Wireless',
+    'USB 3/4',
+  ]);
 
-  // Switch to Wireless (index 4): op 42 `{98: 0, 51: 4}`.
+  // Switch to USB 3/4 (index 4): op 42 `{98: 0, 51: 4}`.
   await selector.selectOption('4');
   const writes = await expect
     .poll(() =>

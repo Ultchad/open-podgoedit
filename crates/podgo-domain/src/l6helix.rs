@@ -828,20 +828,23 @@ fn parse_chain_entry(entry: &Value) -> Option<ChainEntry> {
     let class = entry.get_u64(ENTRY_CLASS)?.as_u64()?;
     let payload = entry.get_u64(ENTRY_PAYLOAD);
 
+    // Input/output params are a params map (`{2: total, 3: snapshotable,
+    // 4: values}`) just like a block, so the values live two keys deep.
+    let io_params = || {
+        payload
+            .and_then(|p| p.get_u64(IO_PARAMS))
+            .and_then(|p| p.get_u64(PARAMS_VALUES))
+            .and_then(Value::as_array)
+            .map(<[Value]>::to_vec)
+            .unwrap_or_default()
+    };
+
     match class {
         CLASS_INPUT => Some(ChainEntry::Input {
-            params: payload
-                .and_then(|p| p.get_u64(IO_PARAMS))
-                .and_then(Value::as_array)
-                .map(<[Value]>::to_vec)
-                .unwrap_or_default(),
+            params: io_params(),
         }),
         CLASS_OUTPUT => Some(ChainEntry::Output {
-            params: payload
-                .and_then(|p| p.get_u64(IO_PARAMS))
-                .and_then(Value::as_array)
-                .map(<[Value]>::to_vec)
-                .unwrap_or_default(),
+            params: io_params(),
         }),
         CLASS_BLOCK => {
             let payload = payload?;
@@ -1185,6 +1188,37 @@ mod tests {
         assert_eq!(preset.product, "P34");
         assert_eq!(preset.firmware, "v2.00-5-g665e64e");
         assert_eq!(preset.chain.len(), 12);
+    }
+
+    #[test]
+    fn fixture_decodes_input_and_output_params() {
+        let preset = Container::parse_preset(FIXTURE).expect("preset parses");
+        let input = preset
+            .chain
+            .iter()
+            .find_map(|entry| match entry {
+                ChainEntry::Input { params } => Some(params),
+                _ => None,
+            })
+            .expect("input stage");
+        // Observed in the fixture: gate off, threshold -48 dB, decay 0.5 s.
+        assert_eq!(input.len(), 3);
+        assert_eq!(input[0].as_bool(), Some(false));
+        assert_eq!(input[1].as_f64(), Some(-48.0));
+        assert_eq!(input[2].as_f64(), Some(0.5));
+
+        let output = preset
+            .chain
+            .iter()
+            .find_map(|entry| match entry {
+                ChainEntry::Output { params } => Some(params),
+                _ => None,
+            })
+            .expect("output stage");
+        // Observed in the fixture: pan centre, level unity (a linear 0.5).
+        assert_eq!(output.len(), 2);
+        assert_eq!(output[0].as_f64(), Some(0.5));
+        assert_eq!(output[1].as_f64(), Some(0.0));
     }
 
     #[test]
