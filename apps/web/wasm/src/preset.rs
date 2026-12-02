@@ -37,6 +37,12 @@ use crate::HANDSHAKE_TIMEOUT_MS;
 
 /// Transaction id used by the reference implementation for object reads.
 const OBJECT_TRANSACTION: u64 = 1002;
+/// Stray empty acknowledgements tolerated before the first preset chunk.
+///
+/// A slow host can deliver a bare ack ahead of the first data frame. Treating
+/// it as end-of-object truncates the preset at a few bytes, so keep asking for
+/// the same chunk a bounded number of times instead.
+const MAX_SPURIOUS_EMPTY_CHUNKS: u8 = 3;
 /// Sequence number of the object-open request in the captured flow.
 const OBJECT_OPEN_SEQ: u8 = 0x07;
 /// Cursor carried by the object-open request in the captured flow.
@@ -106,6 +112,8 @@ pub struct PresetFlow {
     state_message: Option<Vec<u8>>,
     preset_message: Option<Vec<u8>>,
     chunks: usize,
+    /// Empty chunk responses ignored before the first data frame.
+    spurious_empties: u8,
     finished: bool,
     truncated: bool,
 }
@@ -163,6 +171,7 @@ impl PresetFlow {
             state_message: None,
             preset_message: None,
             chunks: 0,
+            spurious_empties: 0,
             finished: false,
             truncated: false,
         }
@@ -269,11 +278,23 @@ impl PresetFlow {
                 self.offset = STREAM_BASE_OFFSET;
                 self.seq = CHUNK_FIRST_SEQ;
                 self.chunks = 0;
+                self.spurious_empties = 0;
                 Ok(())
             }
             Phase::Chunks => {
                 let payload = frame.body();
                 if payload.is_empty() {
+                    // Object 22 always carries a preset body, so an empty
+                    // response before its first data frame is a stray ack and
+                    // not the end of the object. Keep the same offset/seq so
+                    // the next request asks for that chunk again.
+                    let preset_before_data = self.object() == OBJECT_ACTIVE_PRESET
+                        && self.chunks == 0
+                        && self.spurious_empties < MAX_SPURIOUS_EMPTY_CHUNKS;
+                    if preset_before_data {
+                        self.spurious_empties += 1;
+                        return Ok(());
+                    }
                     self.finish_object();
                     return Ok(());
                 }
@@ -447,6 +468,7 @@ impl PresetFlow {
             self.offset = STREAM_BASE_OFFSET;
             self.buffer.clear();
             self.chunks = 0;
+            self.spurious_empties = 0;
         } else {
             self.preset_message = Some(done);
             self.phase = Phase::Done;
@@ -1011,6 +1033,51 @@ mod tests {
         let flow = drive(&state, &message, head, 496);
         assert_eq!(flow.raw(), message);
         assert_eq!(flow.blob().unwrap(), PRESET);
+    }
+
+    #[test]
+    fn ignores_a_spurious_empty_chunk_before_the_preset_body() {
+        // A slow host can answer the first chunk request with a bare ack.
+        // That must not end object 22: the same offset is requested again.
+        let message = object_message(PRESET);
+        let mut flow = PresetFlow::for_active_body();
+        for _ in 0..READ_SEQUENCE.len() {
+            let request = flow.next_request().unwrap();
+            flow.accept_response(&response(&request, &[])).unwrap();
+        }
+        let _request = flow.next_request().unwrap();
+        flow.accept_response(&ack()).unwrap();
+        let request = flow.next_request().unwrap();
+        flow.accept_response(&response(
+            &request,
+            &[0u8; FIRST_DATA_HEADER_LEN - HEADER_LEN],
+        ))
+        .unwrap();
+
+        let request = flow.next_request().unwrap();
+        flow.accept_response(&response(&request, &[])).unwrap();
+        assert_eq!(flow.phase(), "chunks", "empty ack must not end the object");
+        assert_eq!(flow.chunks(), 0);
+
+        let mut guard = 0;
+        while flow.phase() == "chunks" {
+            let request = flow.next_request().unwrap();
+            let cursor =
+                u32::from_le_bytes([request[12], request[13], request[14], request[15]]) as usize;
+            let relative = cursor - STREAM_BASE_OFFSET as usize;
+            let payload = if relative >= message.len() {
+                &[][..]
+            } else {
+                &message[relative..(relative + 496).min(message.len())]
+            };
+            flow.accept_response(&response(&request, payload)).unwrap();
+            guard += 1;
+            assert!(guard < 200, "flow did not terminate");
+        }
+
+        assert!(flow.is_finished());
+        assert_eq!(flow.blob().unwrap(), PRESET);
+        assert_eq!(flow.spurious_empties, 1);
     }
 
     #[test]

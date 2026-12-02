@@ -10,6 +10,8 @@ import type { SetlistEntry } from '../types';
 import { PodgoUsbError, type PodgoConnection } from './podgoUsb';
 
 const MAX_HANDSHAKE_ATTEMPTS = 5;
+/** Whole reads retried when the host truncates the stream. */
+const MAX_READ_ATTEMPTS = 3;
 const BACKOFF_BASE_MS = 300;
 
 export type SetlistKind = 0 | 1;
@@ -45,14 +47,18 @@ function delay(ms: number): Promise<void> {
   });
 }
 
-/**
- * Read one setlist from the device.
- *
- * @param device Open, claimed connection.
- * @param setlist `0` for Factory, `1` for User.
- * @param onProgress Optional status callback for the UI.
- */
-export async function readSetlist(
+function isTransientStreamError(error: unknown): boolean {
+  const message = messageOf(error);
+  return (
+    message.includes('unexpected end of input') ||
+    message.includes('invalid MessagePack marker') ||
+    message.includes('no preset entries') ||
+    message.includes('truncated')
+  );
+}
+
+/** Drive one setlist stream, retrying the handshake if needed. */
+async function readSetlistOnce(
   device: PodgoConnection,
   setlist: SetlistKind,
   onProgress?: (message: string) => void,
@@ -85,22 +91,35 @@ export async function readSetlist(
         }
 
         const response = await device.request(request, flow.timeout_ms());
+        const wasChunks = flow.phase() === 'chunks';
+        const chunksBefore = flow.chunks();
         flow.accept_response(response);
+        // A stray empty ack is ignored by the flow; read the data frame that
+        // follows without re-sending the request so the stream stays aligned.
+        while (
+          wasChunks &&
+          !flow.is_finished() &&
+          flow.phase() === 'chunks' &&
+          flow.chunks() === chunksBefore
+        ) {
+          const extra = await device.readRead(flow.timeout_ms());
+          if (extra === null) {
+            break;
+          }
+          flow.accept_response(extra);
+        }
       }
 
-      const result: SetlistReadResult = {
+      return {
         report: flow.report(),
         raw: flow.raw(),
         entries: JSON.parse(flow.entries_json()) as SetlistEntry[],
         chunks: flow.chunks(),
         truncated: flow.truncated(),
       };
-      flow.free();
-      return result;
     } catch (error) {
-      const failedPhase = flow.phase();
-      flow.free();
       lastError = error;
+      const failedPhase = flow.phase();
 
       if (failedPhase !== 'handshake') {
         throw error;
@@ -111,6 +130,8 @@ export async function readSetlist(
         );
         await delay(BACKOFF_BASE_MS * 2 ** (attempt - 1));
       }
+    } finally {
+      flow.free();
     }
   }
 
@@ -119,4 +140,59 @@ export async function readSetlist(
       lastError,
     )}`,
   );
+}
+
+/**
+ * Read one setlist from the device.
+ *
+ * A truncated stream is retried with a fresh handshake so a slow host cannot
+ * leave the librarian (or a backup) with a partial list. If every attempt is
+ * still truncated, the result is returned with `truncated: true` so the backup
+ * path can refuse it explicitly.
+ *
+ * @param device Open, claimed connection.
+ * @param setlist `0` for Factory, `1` for User.
+ * @param onProgress Optional status callback for the UI.
+ */
+export async function readSetlist(
+  device: PodgoConnection,
+  setlist: SetlistKind,
+  onProgress?: (message: string) => void,
+): Promise<SetlistReadResult> {
+  let lastResult: SetlistReadResult | null = null;
+  let lastError: unknown = null;
+
+  for (let attempt = 1; attempt <= MAX_READ_ATTEMPTS; attempt += 1) {
+    try {
+      const result = await readSetlistOnce(device, setlist, onProgress);
+      if (!result.truncated) {
+        return result;
+      }
+      lastResult = result;
+      lastError = new PodgoUsbError(
+        `the ${setlist === 0 ? 'Factory' : 'User'} setlist read was truncated`,
+      );
+    } catch (error) {
+      lastError = error;
+      if (!isTransientStreamError(error)) {
+        throw error;
+      }
+    }
+
+    if (attempt < MAX_READ_ATTEMPTS) {
+      onProgress?.(
+        `Flux incomplet, nouvelle tentative ${attempt + 1}/${MAX_READ_ATTEMPTS}…`,
+      );
+      await delay(BACKOFF_BASE_MS * 2 ** (attempt - 1));
+      // Drop frames from the truncated stream before the fresh handshake.
+      device.discard();
+    }
+  }
+
+  if (lastResult) {
+    return lastResult;
+  }
+  throw lastError instanceof Error
+    ? lastError
+    : new PodgoUsbError(messageOf(lastError));
 }

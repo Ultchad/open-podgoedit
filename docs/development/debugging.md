@@ -65,7 +65,7 @@ behaviour and the mock.
 | Handshake timeout | wrong endpoint/interface | dump descriptors |
 | First read has stale data | missing drain | drain 50 ms |
 | `status != 0` | unsupported operation/firmware | read error key `111` |
-| Preset parse fails | truncated stream | check cursor/window logic |
+| Preset parse fails | truncated stream | check cursor/window logic; a whole read is retried, so repeated `unexpected end of input` means the host keeps ending the stream early |
 | Re-encode differs | unknown field normalized | compare byte diff |
 | Device rejected after write | integrity seal mismatch | restore backup, investigate |
 

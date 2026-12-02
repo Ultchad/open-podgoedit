@@ -10,6 +10,8 @@ import type { PresetStructure } from '../types';
 import { PodgoUsbError, type PodgoConnection } from './podgoUsb';
 
 const MAX_HANDSHAKE_ATTEMPTS = 5;
+/** Whole reads retried when the host truncates or drops a chunk. */
+const MAX_READ_ATTEMPTS = 3;
 const BACKOFF_BASE_MS = 300;
 
 export interface PresetReadResult {
@@ -44,12 +46,29 @@ function delay(ms: number): Promise<void> {
 }
 
 /**
+ * Errors that a fresh whole read can plausibly fix.
+ *
+ * A slow host can end object 22 one chunk early, which shows up as a truncated
+ * MessagePack body; a dropped middle chunk fills a gap with zeroes and shows
+ * up as marker `0x00`. Both are transport timing, not a malformed preset.
+ */
+function isTransientReadError(error: unknown): boolean {
+  const message = messageOf(error);
+  return (
+    message.includes('unexpected end of input') ||
+    message.includes('invalid MessagePack marker') ||
+    message.includes('read returned no preset body') ||
+    message.includes('truncated')
+  );
+}
+
+/**
  * Drive one preset flow to completion, retrying the handshake if needed.
  *
  * @param makeFlow Builds a fresh flow for each attempt.
  * @param name Preset name for a slot read; empty to use object 23.
  */
-async function readPresetWith(
+async function readPresetOnce(
   device: PodgoConnection,
   makeFlow: () => PresetFlow,
   name: string,
@@ -116,28 +135,48 @@ async function readPresetWith(
           }
         }
 
+        const wasChunks = flow.phase() === 'chunks';
+        const chunksBefore = flow.chunks();
         flow.accept_response(response);
         if (flow.phase() !== 'handshake') {
           handshakeRetries = 0;
         }
+        // The flow ignores a stray empty ack before the first chunk. The real
+        // data frame is usually right behind it, so read that queued frame
+        // without sending the chunk request again: a duplicate request would
+        // leave an extra reply that shifts every later chunk by one.
+        while (
+          wasChunks &&
+          !flow.is_finished() &&
+          flow.phase() === 'chunks' &&
+          flow.chunks() === chunksBefore
+        ) {
+          const extra = await device.readRead(flow.timeout_ms());
+          if (extra === null) {
+            break;
+          }
+          flow.accept_response(extra);
+        }
       }
 
+      const blob = flow.blob();
+      if (blob.length === 0) {
+        throw new PodgoUsbError('read returned no preset body');
+      }
       const json = name
         ? flow.structure_json_named(name)
         : flow.structure_json();
       const result: PresetReadResult = {
         report: flow.report(),
-        blob: flow.blob(),
+        blob,
         structure: JSON.parse(json) as PresetStructure,
         chunks: flow.chunks(),
         truncated: flow.truncated(),
       };
-      flow.free();
       return result;
     } catch (error) {
-      const failedPhase = flow.phase();
-      flow.free();
       lastError = error;
+      const failedPhase = flow.phase();
 
       if (failedPhase !== 'handshake') {
         throw error;
@@ -148,6 +187,8 @@ async function readPresetWith(
         );
         await delay(BACKOFF_BASE_MS * 2 ** (attempt - 1));
       }
+    } finally {
+      flow.free();
     }
   }
 
@@ -156,6 +197,45 @@ async function readPresetWith(
       lastError,
     )}`,
   );
+}
+
+/**
+ * Read a preset, retrying the whole flow when the host truncated the stream.
+ *
+ * The retry is deliberately at this level: a fresh flow restarts the
+ * handshake and re-requests every chunk from 0x1000, which is the only way to
+ * repair a stream that ended early or lost a chunk.
+ */
+async function readPresetWith(
+  device: PodgoConnection,
+  makeFlow: () => PresetFlow,
+  name: string,
+  onProgress?: (message: string) => void,
+): Promise<PresetReadResult> {
+  let lastError: unknown = null;
+
+  for (let attempt = 1; attempt <= MAX_READ_ATTEMPTS; attempt += 1) {
+    try {
+      return await readPresetOnce(device, makeFlow, name, onProgress);
+    } catch (error) {
+      lastError = error;
+      if (!isTransientReadError(error) || attempt === MAX_READ_ATTEMPTS) {
+        throw error;
+      }
+      onProgress?.(
+        `Lecture incomplète (${messageOf(error)}), nouvelle tentative ${
+          attempt + 1
+        }/${MAX_READ_ATTEMPTS}…`,
+      );
+      await delay(BACKOFF_BASE_MS * 2 ** (attempt - 1));
+      // Drop frames from the truncated read before the fresh handshake.
+      device.discard();
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new PodgoUsbError(messageOf(lastError));
 }
 
 /**
@@ -179,11 +259,11 @@ export async function readActivePreset(
     return await readPresetWith(device, () => new PresetFlow(), '', onProgress);
   } catch (error) {
     const message = messageOf(error);
-    if (!message.includes('aucune réponse')) {
+    if (!message.includes('aucune réponse') && !isTransientReadError(error)) {
       throw error;
     }
     onProgress?.(
-      'Object 23 did not answer; reading the active preset body without it…',
+      'Object 23 did not answer cleanly; reading the active preset body without it…',
     );
     return readPresetWith(
       device,

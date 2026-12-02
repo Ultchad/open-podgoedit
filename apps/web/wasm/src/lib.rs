@@ -126,6 +126,13 @@ pub fn core_version() -> String {
 /// waiting two seconds per packet.
 const HANDSHAKE_TIMEOUT_MS: u32 = 300;
 
+/// Stray empty acknowledgements tolerated before the first setlist chunk.
+///
+/// A slow host can deliver a bare ack ahead of the first data frame. Treating
+/// it as end-of-stream truncates the setlist, so keep asking for the same
+/// chunk a bounded number of times instead.
+const MAX_SPURIOUS_EMPTY_CHUNKS: u8 = 3;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Phase {
     Handshake,
@@ -173,6 +180,8 @@ pub struct ReadFlow {
     head_len: usize,
     buffer: Vec<u8>,
     chunks: usize,
+    /// Empty chunk responses ignored before the first data frame.
+    spurious_empties: u8,
     finished: bool,
     truncated: bool,
 }
@@ -192,6 +201,7 @@ impl ReadFlow {
             head_len: 0,
             buffer: Vec::new(),
             chunks: 0,
+            spurious_empties: 0,
             finished: false,
             truncated: false,
         }
@@ -277,11 +287,19 @@ impl ReadFlow {
                 self.offset = STREAM_BASE_OFFSET;
                 self.seq = CHUNK_FIRST_SEQ;
                 self.chunks = 0;
+                self.spurious_empties = 0;
                 Ok(())
             }
             Phase::Chunks => {
                 let payload = frame.body();
                 if payload.is_empty() {
+                    // A setlist always starts with its wrapper header, so an
+                    // empty response before the first chunk is a stray ack.
+                    // Keep the same offset/seq and ask for the chunk again.
+                    if self.chunks == 0 && self.spurious_empties < MAX_SPURIOUS_EMPTY_CHUNKS {
+                        self.spurious_empties += 1;
+                        return Ok(());
+                    }
                     self.finish();
                     return Ok(());
                 }
@@ -548,10 +566,58 @@ mod tests {
         flow.accept_response(&response(&request, &[])).unwrap();
         assert_eq!(flow.phase(), "chunks");
 
+        // A stray empty ack before the first chunk is tolerated, but a run of
+        // them eventually means the device has nothing to send.
+        for expected in 0..MAX_SPURIOUS_EMPTY_CHUNKS {
+            let request = flow.next_request().unwrap();
+            flow.accept_response(&response(&request, &[])).unwrap();
+            assert!(
+                !flow.is_finished(),
+                "ack {expected} must not end the stream"
+            );
+            assert_eq!(flow.chunks(), 0);
+        }
         let request = flow.next_request().unwrap();
         flow.accept_response(&response(&request, &[])).unwrap();
         assert!(flow.is_finished());
         assert_eq!(flow.chunks(), 0);
         assert!(flow.report().is_err());
+    }
+
+    #[test]
+    fn ignores_a_spurious_empty_chunk_before_the_setlist_data() {
+        let mut flow = ReadFlow::new(1);
+        for _ in 0..READ_SEQUENCE.len() {
+            let request = flow.next_request().unwrap();
+            flow.accept_response(&response(&request, &[])).unwrap();
+        }
+        let _request = flow.next_request().unwrap();
+        flow.accept_response(&ack()).unwrap();
+        let request = flow.next_request().unwrap();
+        flow.accept_response(&response(&request, &[])).unwrap();
+        assert_eq!(flow.phase(), "chunks");
+
+        let request = flow.next_request().unwrap();
+        flow.accept_response(&response(&request, &[])).unwrap();
+        assert_eq!(flow.phase(), "chunks", "empty ack must not end the stream");
+        assert_eq!(flow.chunks(), 0);
+
+        let mut guard = 0;
+        while !flow.is_finished() {
+            let request = flow.next_request().unwrap();
+            let cursor =
+                u32::from_le_bytes([request[12], request[13], request[14], request[15]]) as usize;
+            let relative = cursor - STREAM_BASE_OFFSET as usize;
+            let payload = if relative >= SETLIST.len() {
+                &[][..]
+            } else {
+                &SETLIST[relative..(relative + 496).min(SETLIST.len())]
+            };
+            flow.accept_response(&response(&request, payload)).unwrap();
+            guard += 1;
+            assert!(guard < 200, "flow did not terminate");
+        }
+        assert_eq!(flow.raw(), SETLIST);
+        assert_eq!(flow.spurious_empties, 1);
     }
 }
