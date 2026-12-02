@@ -3956,8 +3956,12 @@ export default function App() {
       });
       setDirty(true);
       setSaveNotice(null);
+      // Keep assign and remove as separate queue entries: coalescing them by
+      // block/param would drop the assign when both are queued before the
+      // first one drains (the pedal then sees only the remove).
+      const action = controller === null ? 'remove' : 'assign';
       queueLiveWrite(
-        `controller:${block + 1}:${paramIndex}`,
+        `controller:${block + 1}:${paramIndex}:${action}`,
         controller === null
           ? `${param.n} no longer follows a controller`
           : `${param.n} → ${controllerLabel(controller)}`,
