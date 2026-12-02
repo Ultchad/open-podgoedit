@@ -8,10 +8,17 @@ endorsed by, or supported by Yamaha Guitar Group / Line 6. "Line 6", "POD Go",
 owners and are used here only to describe interoperability.
 
 No proprietary Line 6 / POD Go Edit assets (images, fonts, manuals, firmware,
-binaries or resource files) are distributed with this project. Documentation
-records only observed behaviour, message layouts and non-copyrightable
-structural facts. Users must supply their own legally obtained device and
-presets.
+application binaries or resource files) are distributed with this project.
+Documentation records only observed behaviour, message layouts and
+non-copyrightable structural facts. Users must supply their own legally
+obtained device and presets.
+
+One exception is documented deliberately: the stock factory preset bodies read
+from a POD Go (fw 2.50) are bundled as one read-only data file so the offline
+web app can open every factory slot. They are used only to play and edit the
+factory tones in the browser, are never written back to a pedal, and are not
+endorsed by the rights holder. See `docs/reference/factory-presets.md`.
+Individual or user-created presets are not bundled.
 
 Protocol knowledge was informed by these community projects, credited as
 prior art. No source code from them is redistributed here:

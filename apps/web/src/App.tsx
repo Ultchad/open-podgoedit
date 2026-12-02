@@ -125,6 +125,7 @@ import {
 } from './podgoEdit';
 import { buildZip } from './zip';
 import { createDefaultPreset } from './defaultPreset';
+import { loadFactoryPresets } from './factoryPresets';
 import {
   checkShellBridge,
   SHELL_API_VERSION,
@@ -185,6 +186,8 @@ const FIXTURES: Record<Kind, string> = {
   setlist: `${import.meta.env.BASE_URL}fixtures/user_setlist.bin`,
 };
 const FACTORY_FIXTURE = `${import.meta.env.BASE_URL}fixtures/factory_setlist_fw250.bin`;
+/** Real factory preset bodies, so every factory slot opens offline. */
+const FACTORY_BODIES = `${import.meta.env.BASE_URL}fixtures/factory_presets_fw250.pgb`;
 const USER_SLOT_COUNT = 128;
 const DEFAULT_PRESET_NAME = 'New Preset';
 
@@ -199,7 +202,8 @@ const SETLIST_LABELS: Record<SetlistKind, string> = {
 };
 
 interface WorkingSlot {
-  setlist: 1;
+  /** Factory only while a bundled factory body is open for editing. */
+  setlist: SetlistKind;
   slot: number;
 }
 
@@ -269,7 +273,7 @@ function emptyUserSetlist(name: string, slot = 0): SetlistEntry[] {
   }));
 }
 
-/** Shown if the bundled factory fixture cannot be read. */
+/** Shown if the bundled factory names cannot be read. */
 function placeholderFactorySetlist(): SetlistEntry[] {
   return Array.from({ length: USER_SLOT_COUNT }, (_, index) => ({
     slot: index,
@@ -495,6 +499,13 @@ export default function App() {
   const [workingSlot, setWorkingSlot] = useState<WorkingSlot | null>(null);
   /** Committed offline documents, keyed `setlist:slot` (User only). */
   const [localDocs, setLocalDocs] = useState<Record<string, EditPreset>>({});
+  /**
+   * Bundled factory bodies in slot order; `null` marks an empty factory slot.
+   * Until the asset loads this holds `null` (bodies unavailable).
+   */
+  const factoryBodiesRef = useRef<(EditPreset | null)[] | null>(null);
+  /** The factory librarian names that go with `factoryBodiesRef`. */
+  const factoryNamesRef = useRef<string[] | null>(null);
   /** The working copy changed since it was opened, saved or exported. */
   const [dirty, setDirty] = useState(false);
   /** Offline drafts that were edited but not exported, keyed `setlist:slot`. */
@@ -529,6 +540,8 @@ export default function App() {
   const [contextMenu, setContextMenu] = useState<{
     kind?: number;
     slot?: number;
+    /** Opened from the title's ⋯ button, so "Copy to…" asks for a slot. */
+    fromTitle?: boolean;
     x: number;
     y: number;
   } | null>(null);
@@ -808,11 +821,50 @@ export default function App() {
   );
 
   /**
-   * Fill the librarian without a pedal: factory names from the bundled
-   * capture, and one neutral User preset ready to edit and export.
+   * Load the real factory bodies (bundled asset), so every factory slot can
+   * open offline. Returns `null` when the asset cannot be read; the librarian
+   * then keeps the name-only behaviour with a clear notice.
+   */
+  async function fetchFactoryBodies(): Promise<EditPreset[] | null> {
+    try {
+      const response = await fetch(FACTORY_BODIES);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status} for ${FACTORY_BODIES}`);
+      }
+      const { slots, names, label } = await loadFactoryPresets(
+        await response.json(),
+      );
+      const bodies = slots.map((preset) => preset as EditPreset);
+      factoryBodiesRef.current = bodies;
+      factoryNamesRef.current = names;
+      appendLog(
+        `Factory preset bodies ready (${label}): ${
+          bodies.filter(Boolean).length
+        } presets.`,
+      );
+      return bodies;
+    } catch (error) {
+      setPanels((current) => ({
+        ...current,
+        setlist: {
+          ...current.setlist,
+          error:
+            `Factory preset bodies unavailable (${errorMessage(error)}); ` +
+            'factory slots open only with a pedal.',
+        },
+      }));
+      return null;
+    }
+  }
+
+  /**
+   * Fill the librarian without a pedal: factory names and bodies from the
+   * bundled capture, and one neutral User preset ready to edit and export.
    */
   async function seedOfflineLibrary() {
     let factory = placeholderFactorySetlist();
+    // The bodies load alongside the names; neither one is required.
+    const bodiesPromise = fetchFactoryBodies();
     try {
       const response = await fetch(FACTORY_FIXTURE);
       if (!response.ok) {
@@ -843,6 +895,18 @@ export default function App() {
       }));
     }
 
+    await bodiesPromise;
+    const factoryNames = factoryNamesRef.current;
+    if (factoryNames) {
+      // The bodies asset is the source of truth for both names and tones, so
+      // an empty factory slot is empty here too (a pedal stream capture can
+      // still label empty slots with a placeholder name).
+      factory = factory.map((entry) => ({
+        ...entry,
+        name: factoryNames[entry.slot] ?? '',
+      }));
+    }
+
     const preset = createDefaultPreset(DEFAULT_PRESET_NAME);
     preset.setlist = 1;
     preset.slot = 0;
@@ -850,7 +914,9 @@ export default function App() {
     setLocalDocs({ [localKey(1, 0)]: preset });
     setActiveSetlist(1);
     void openLocalPreset(1, 0, preset);
-    appendLog('Offline workspace ready: factory names + a default User preset.');
+    appendLog(
+      'Offline workspace ready: factory library + a default User preset.',
+    );
   }
 
   useEffect(() => {
@@ -2572,15 +2638,24 @@ export default function App() {
   /**
    * Create an editable User copy of a factory preset slot.
    *
-   * Factory bodies are not bundled, so the copy starts from the documented
-   * default preset and is named after the factory slot. It is an offline draft
-   * that can be edited and exported, not a copy of the factory body.
+   * The bundled factory bodies make this a real copy of the factory tone: the
+   * body is cloned into the target User slot and renamed after the factory
+   * slot. Without the bodies asset (older build, failed download) the copy
+   * falls back to the default preset template so the action still works.
    */
   async function startFactoryCopy(
     kind: SetlistKind,
     slot: number,
     targetSlot?: number,
   ): Promise<void> {
+    const body = factoryBodiesRef.current?.[slot] ?? null;
+    if (!body && kind === 0 && factoryBodiesRef.current !== null) {
+      setSaveNotice({
+        kind: 'info',
+        text: `Factory ${slotLabel(slot)} is empty, so there is no preset to copy.`,
+      });
+      return;
+    }
     const target = targetSlot ?? firstEmptyUserSlot();
     const targetKey = localKey(1, target);
     // A slot that already holds an offline copy or a dirty draft would be
@@ -2601,10 +2676,18 @@ export default function App() {
       return;
     }
     const sourceName = slotName(kind, slot);
-    const name = sourceName || DEFAULT_PRESET_NAME;
-    const preset = createDefaultPreset(name);
-    preset.setlist = 1;
-    preset.slot = target;
+    const name = sourceName || body?.name || DEFAULT_PRESET_NAME;
+    let preset: EditPreset;
+    if (body) {
+      preset = clonePreset(body);
+      preset.setlist = 1;
+      preset.slot = target;
+      setImportedName(preset, name);
+    } else {
+      preset = createDefaultPreset(name);
+      preset.setlist = 1;
+      preset.slot = target;
+    }
     setLocalDocs((current) => ({
       ...current,
       [targetKey]: preset,
@@ -2616,14 +2699,20 @@ export default function App() {
     });
     setSaveNotice({
       kind: 'info',
-      text:
-        `Created an editable User copy of factory ${slotLabel(slot)} ` +
-        `“${name}” at User ${slotLabel(target)}. Factory bodies are not ` +
-        'bundled, so it starts from the default preset template.',
+      text: body
+        ? `Created an editable User copy of factory ${slotLabel(slot)} ` +
+          `“${name}” at User ${slotLabel(target)} with the factory tone. ` +
+          'Edit and export it as .pgp; this build cannot write it back to ' +
+          'the pedal.'
+        : `Created an editable User copy of factory ${slotLabel(slot)} ` +
+          `“${name}” at User ${slotLabel(target)}. Factory bodies are not ` +
+          'available, so it starts from the default preset template.',
     });
     appendLog(
       `Factory copy: "${name}" (Factory ${slotLabel(slot)}) → User ` +
-        `${slotLabel(target)} using the default preset template.`,
+        `${slotLabel(target)} ${
+          body ? 'with the factory body' : 'from the default preset template'
+        }.`,
     );
   }
 
@@ -2649,27 +2738,99 @@ export default function App() {
       void startNewPreset(entry.slot);
       return;
     }
+    const bodies = factoryBodiesRef.current;
+    const body = bodies?.[entry.slot] ?? null;
+    if (body) {
+      // Open the bundled factory body itself, as an editable draft. It is not
+      // a User slot: saving needs the pedal, and edits are kept for Export.
+      openFactoryPreset(kind, entry.slot, body);
+      return;
+    }
+    const importAction = {
+      label: 'Import a .pgb…',
+      run: () => {
+        setSaveNotice(null);
+        setImportTarget(null);
+        setImportOpen(true);
+      },
+    };
+    if (bodies === null) {
+      setSaveNotice({
+        kind: 'info',
+        text:
+          'Factory preset bodies are not available in this build. Create ' +
+          'an editable User copy from the default preset, import a .pgb ' +
+          'backup, or connect the pedal to read this preset.',
+        action: {
+          label: 'Create User copy',
+          run: () => {
+            void startFactoryCopy(kind, entry.slot);
+          },
+        },
+        secondaryAction: importAction,
+      });
+      return;
+    }
+    // An empty factory slot stays empty: nothing to open, copy or export.
     setSaveNotice({
       kind: 'info',
       text:
-        'Factory preset bodies are not bundled. Create an editable User copy ' +
-        'from the default preset, import a .pgb backup, or connect the pedal ' +
-        'to read this preset.',
-      action: {
-        label: 'Create User copy',
-        run: () => {
-          void startFactoryCopy(kind, entry.slot);
-        },
-      },
-      secondaryAction: {
-        label: 'Import a .pgb…',
-        run: () => {
-          setSaveNotice(null);
-          setImportTarget(null);
-          setImportOpen(true);
-        },
-      },
+        `Factory ${slotLabel(entry.slot)} is empty on the pedal, so there is ` +
+        'no preset to open. Pick another slot, or connect the pedal to read it.',
+      secondaryAction: importAction,
     });
+  }
+
+  /**
+   * Show a bundled factory preset as the working copy.
+   *
+   * The factory slot is read-only in the librarian; edits stay in this tab and
+   * export as `.pgp`. Creating a User copy is what commits them to the browser
+   * library. Pedal writes stay impossible: the body has no `l6-helix` block.
+   *
+   * Browsing factory presets reloads the edit buffer silently, like the pedal
+   * does when recalling a slot, so unsaved edits are lost with it (the notice
+   * says so).
+   */
+  function openFactoryPreset(
+    kind: SetlistKind,
+    slot: number,
+    body: EditPreset,
+  ): void {
+    const working = clonePreset(body);
+    working.setlist = kind;
+    working.slot = slot;
+    markSlotDirty(localKey(kind, slot));
+    setWorkingDoc(working);
+    setWorkingSlot({ setlist: kind, slot });
+    setStructure(toneToStructure(working));
+    setPresetBlob(null);
+    setPresetSource(
+      `${SETLIST_LABELS[kind]} ${slotLabel(slot)} · factory preset`,
+    );
+    setActiveSetlist(kind);
+    setLoaded({ setlist: kind, slot });
+    setActivePresetLoaded(false);
+    setDirty(true);
+    setPendingParams({});
+    setPendingModels({});
+    setImportedBackup(null);
+    setBackupExportKey(null);
+    setSaveNotice({
+      kind: 'info',
+      text:
+        `Opened factory ${slotLabel(slot)} “${working.name}”. Edits stay in ` +
+        'the open preset and export as .pgp; opening another slot discards ' +
+        'them. Use “Copy to…” to keep a copy in the User library.',
+    });
+    setActionsOpen(false);
+    setImportOpen(false);
+    setActionError(null);
+    resetHistory();
+    appendLog(
+      `Opened factory preset "${working.name || 'unnamed'}" at Factory ` +
+        `${slotLabel(slot)} (bundled body).`,
+    );
   }
 
   /**
@@ -2843,7 +3004,10 @@ export default function App() {
       return;
     }
     applyLocalParam(block, paramIndex, value);
-    if (workingDoc && workingSlot) {
+    // A bundled factory body is edited in the working copy only: the factory
+    // slot never becomes a local document (that would not persist or reopen).
+    // The User copy is what commits the edits.
+    if (workingDoc && workingSlot && workingSlot.setlist === 1) {
       const key = localKey(workingSlot.setlist, workingSlot.slot);
       setLocalDocs((current) => ({
         ...current,
@@ -3078,7 +3242,7 @@ export default function App() {
     setWorkingDoc(next);
     setStructure(toneToStructure(next));
     const slot = created?.slot ?? workingSlot?.slot ?? null;
-    if (slot !== null) {
+    if (slot !== null && (created || workingSlot?.setlist !== 0)) {
       const key = localKey(1, slot);
       setLocalDocs((currentDocs) => ({
         ...currentDocs,
@@ -3139,7 +3303,8 @@ export default function App() {
     const next = { ...workingDoc };
     setWorkingDoc(next);
     setStructure(toneToStructure(next));
-    if (workingSlot) {
+    // Stored in the User library only; a factory body stays a working copy.
+    if (workingSlot?.setlist === 1) {
       const key = localKey(workingSlot.setlist, workingSlot.slot);
       setLocalDocs((currentDocs) => ({
         ...currentDocs,
@@ -3344,7 +3509,8 @@ export default function App() {
     const next = { ...doc };
     setWorkingDoc(next);
     setStructure(toneToStructure(next));
-    if (workingSlot) {
+    // Stored in the User library only; a factory body stays a working copy.
+    if (workingSlot?.setlist === 1) {
       const key = localKey(workingSlot.setlist, workingSlot.slot);
       setLocalDocs((currentDocs) => ({
         ...currentDocs,
@@ -3628,7 +3794,7 @@ export default function App() {
     setWorkingDoc(next);
     setStructure(toneToStructure(next));
     const slot = created?.slot ?? workingSlot?.slot ?? null;
-    if (slot !== null) {
+    if (slot !== null && (created || workingSlot?.setlist !== 0)) {
       const key = localKey(1, slot);
       setLocalDocs((currentDocs) => ({
         ...currentDocs,
@@ -3695,7 +3861,7 @@ export default function App() {
     const slot = draft
       ? { setlist: draft.setlist, slot: draft.slot }
       : workingSlot;
-    if (slot) {
+    if (slot && slot.setlist === 1) {
       const key = localKey(slot.setlist, slot.slot);
       setLocalDocs((currentDocs) => ({
         ...currentDocs,
@@ -4734,7 +4900,9 @@ export default function App() {
       exportWorkingPreset();
       return;
     }
-    const preset = localDocs[localKey(kind, slot)];
+    const preset =
+      localDocs[localKey(kind, slot)] ??
+      (kind === 0 ? factoryBodiesRef.current?.[slot] ?? null : null);
     if (!preset) {
       setSaveNotice({
         kind: 'error',
@@ -4820,7 +4988,10 @@ export default function App() {
     const name = slotName(kind, slot);
     const isWorking =
       workingSlot?.setlist === kind && workingSlot.slot === slot;
-    const preset = (isWorking ? workingDoc : null) ?? localDocs[localKey(kind, slot)];
+    const preset =
+      (isWorking ? workingDoc : null) ??
+      localDocs[localKey(kind, slot)] ??
+      (kind === 0 ? factoryBodiesRef.current?.[slot] ?? null : null);
     const blob = isWorking ? presetBlob : null;
     if (preset || blob) {
       setClipboard({ name: name || preset?.name || 'Preset', setlist: kind, slot });
@@ -4887,12 +5058,20 @@ export default function App() {
    * is read first and then written with operation 5, so it uses the same
    * write-armed, confirmed path as Paste.
    */
-  async function copyToSlot(kind: SetlistKind, slot: number): Promise<void> {
-
+  async function copyToSlot(
+    kind: SetlistKind,
+    slot: number,
+    askTarget = false,
+  ): Promise<void> {
+    /** Offline factory slot: there is a bundled body or nothing to copy. */
+    const offlineFactory =
+      kind === 0 && !connected && factoryBodiesRef.current !== null;
     const isWorking =
       workingSlot?.setlist === kind && workingSlot.slot === slot;
     const preset =
-      (isWorking ? workingDoc : null) ?? localDocs[localKey(kind, slot)];
+      (isWorking ? workingDoc : null) ??
+      localDocs[localKey(kind, slot)] ??
+      (kind === 0 ? factoryBodiesRef.current?.[slot] ?? null : null);
     const loadedHere =
       structure?.preset.setlist === kind && structure.preset.slot === slot;
     /** The source is the pedal's current edit buffer, so op 71 can copy it. */
@@ -4902,6 +5081,14 @@ export default function App() {
       slotName(kind, slot) ||
       preset?.name ||
       (loadedHere ? structure?.preset.name ?? '' : '');
+
+    // An offline factory copy clones the bundled body. From the title's ⋯
+    // menu it asks for the User slot; from the librarian it goes to the first
+    // free slot, because the menu already names its source.
+    if (offlineFactory && !askTarget) {
+      await startFactoryCopy(kind, slot);
+      return;
+    }
 
     const entered = window.prompt(
       `Copy "${sourceName || 'preset'}" to which User slot? (e.g. 13A):`,
@@ -4923,9 +5110,10 @@ export default function App() {
       return;
     }
 
-    // Factory slot offline: there is no body to clone. Seed an editable User
-    // copy from the default preset instead.
-    if (kind === 0 && !preset && !connected) {
+    // Offline factory slot, either a bundled body or one from an older build:
+    // write the editable User copy `startFactoryCopy` builds. Empty slots
+    // have nothing to copy.
+    if (kind === 0 && !connected) {
       await startFactoryCopy(kind, slot, target);
       return;
     }
@@ -5251,10 +5439,20 @@ export default function App() {
     if (!target) {
       return;
     }
-    setContextMenu({ kind: target.kind, slot: target.slot, x, y });
+    setContextMenu({
+      kind: target.kind,
+      slot: target.slot,
+      fromTitle: true,
+      x,
+      y,
+    });
   }
 
-  function menuItems(kind: SetlistKind, slot: number): PresetMenuEntry[] {
+  function menuItems(
+    kind: SetlistKind,
+    slot: number,
+    fromTitle = false,
+  ): PresetMenuEntry[] {
     const isWorking =
       workingSlot?.setlist === kind && workingSlot.slot === slot;
     const isLoadedPedal =
@@ -5267,7 +5465,10 @@ export default function App() {
       Boolean(localDocs[localKey(kind, slot)]) ||
       (isWorking && Boolean(workingDoc)) ||
       (isLoadedPedal && Boolean(presetBlob));
-    const empty = !name && !hasDoc;
+    /** A bundled factory body makes an offline factory slot actionable. */
+    const hasFactoryBody =
+      kind === 0 && Boolean(factoryBodiesRef.current?.[slot]);
+    const empty = !name && !hasDoc && !hasFactoryBody;
     const items: PresetMenuEntry[] = [
       {
         id: 'menu-open',
@@ -5313,7 +5514,7 @@ export default function App() {
             ? 'Create an editable User copy'
             : 'Open it first',
         disabled: empty,
-        onSelect: () => void copyToSlot(kind, slot),
+        onSelect: () => void copyToSlot(kind, slot, fromTitle),
       },
       {
         id: 'menu-paste',
@@ -5353,7 +5554,11 @@ export default function App() {
         id: 'menu-export',
         label: 'Export .pgp',
         disabled:
-          !((isWorking && workingDoc) || Boolean(localDocs[localKey(kind, slot)])),
+          !(
+            (isWorking && workingDoc) ||
+            Boolean(localDocs[localKey(kind, slot)]) ||
+            hasFactoryBody
+          ),
         onSelect: () => exportSlot(kind, slot),
       },
       {
@@ -6407,7 +6612,13 @@ export default function App() {
     workingSlot !== null &&
     backupExportKey === localKey(workingSlot.setlist, workingSlot.slot);
   /** User slots that live only in the browser (offline copy or draft). */
-  const browserSlots = new Set(Object.keys(localDocs));
+  // Bundled factory bodies are also available in the browser, like User copies.
+  const browserSlots = new Set([
+    ...Object.keys(localDocs),
+    ...(factoryBodiesRef.current ?? []).flatMap((preset, slot) =>
+      preset ? [localKey(0, slot)] : [],
+    ),
+  ]);
   const canEditHere = workingDoc !== null || (connected && activePresetLoaded);
   const editable = canEditHere && !busy;
   const editHint = workingDoc
@@ -7089,7 +7300,11 @@ export default function App() {
         <PresetMenu
           x={contextMenu.x}
           y={contextMenu.y}
-          items={menuItems((contextMenu.kind ?? 0) as SetlistKind, contextMenu.slot ?? 0)}
+          items={menuItems(
+            (contextMenu.kind ?? 0) as SetlistKind,
+            contextMenu.slot ?? 0,
+            contextMenu.fromTitle === true,
+          )}
           onClose={() => setContextMenu(null)}
         />
       )}

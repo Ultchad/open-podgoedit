@@ -12,6 +12,8 @@ const fixtures = [
   'spec02_obj22_input_wireless.bin',
   'user_setlist.bin',
   'factory_setlist_fw250.bin',
+  // Real fw 2.50 factory bodies, so factory slots open offline.
+  'factory_presets_fw250.pgb',
 ];
 
 await mkdir(output, { recursive: true });

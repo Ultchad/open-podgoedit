@@ -227,7 +227,9 @@ function PresetRow({
         loaded ? 'is-loaded' : '',
         empty ? 'is-empty' : '',
         browser ? 'is-browser' : '',
-        !user && !canRead ? 'is-offline' : '',
+        // Factory rows open from the bundled bodies; only empty slots are
+        // inert offline.
+        !user && !canRead && empty ? 'is-offline' : '',
       ]
         .filter(Boolean)
         .join(' ')}
@@ -277,7 +279,8 @@ function PresetRow({
               } — drag to move, right-click or long-press for actions`
             : canRead
               ? `Read ${slotLabel(entry.slot)} from the pedal`
-              : 'No pedal connected — factory bodies are not bundled'
+              : `Open factory ${slotLabel(entry.slot)} — bundled preset, ` +
+                'edits export as .pgp'
       }
     >
       <span className="preset-slot">{slotLabel(entry.slot)}</span>
