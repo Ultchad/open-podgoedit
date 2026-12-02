@@ -105,4 +105,4 @@ every push to `main`.
 | Shell contract | [docs/architecture/shell-contract.md](../architecture/shell-contract.md) |
 | Protocol | [docs/reverse-engineering/protocol-specification.md](../reverse-engineering/protocol-specification.md) |
 | Roadmap / exit criteria | [docs/roadmap.md](../roadmap.md) |
-| Manual (hardware) test list | [manual-testing-todo.md](manual-testing-todo.md) |
+| Manual (hardware) test list | `manual-testing-todo.md` (local, not in the repository) |

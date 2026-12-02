@@ -42,9 +42,17 @@ semantic versioning once it reaches 1.0.
   and the last raw index for the output) and in an offline copy (writes
   `dsp0.input` / `dsp0.output`). Backed by the 2026-11-30
   `podgo-input-parameter.pcapng` / `podgo-output-parameter.pcapng` captures.
+- **Output Pan shows the pedal's scale.** The output stage's Pan is still a
+  raw `0..1` on the wire (`0.5` centre), but the inspector now shows the pedal's
+  **Left 100 … Center … Right 100** scale instead of `0.0 … 5.0 … 10.0`. Typing
+  or dragging a value converts back to the same wire value.
 - **Input-type labels match the pedal.** Hardware confirmed the op-42 mapping
   on 2026-12-01: `1 = Guitar`, `2 = Wireless`, `3 = Guitar + Wireless`,
   `4 = USB 3/4`. The selector now uses those labels and order.
+- **Input-type selector opens on the pedal's current source.** The preset body
+  already stores the input type (`@input`, input payload key 5); the editor now
+  decodes it and initialises the selector from that value instead of always
+  showing Guitar.
 - **Effect displacement (op 21) keeps one cursor and drains flow control.**
   The chain upload now reads the pedal's per-frame grants before sending the
   next frame, and all frames share the message-start cursor (advanced by 17
@@ -58,17 +66,16 @@ semantic versioning once it reaches 1.0.
   `podgo-snapshots.pcapng`. The pedal previously acknowledged the removal but
   kept the controller. Awaiting a hardware retest.
 - **Feature in Deployment section.** Developer tools now has a **Feature in
-  Deployment** panel (off by default, persisted) with two toggles for
-  camera-captured, not-yet-hardware-vetted live writes: **Effect displacement**
-  (op-21 chain reorder on the pedal) and **Select effect on click** (op-78
-  block-focus so clicking an effect switches the pedal's selected effect).
+  Deployment** panel (off by default, persisted) for the camera-captured,
+  not-yet-hardware-vetted **Effect displacement** write (op-21 chain reorder on
+  the pedal).
 - **Clicking an effect selects it on the pedal (op 78).** Backed by the 2026-11-30
   input/output parameter captures, which show the official editor sending
-  op 78 `{98: block}` to focus a block or an input/output stage (echoed as
-  op 39), and editing I/O parameters with op 30 (input block 0: gate/
-  threshold/decay; output block 11: pan/level) plus op 42 `{51}` for the input
-  type. Enabling **Select effect on click** sends op 78 when you click an effect
-  on a connected pedal.
+  op 78 `{98: block}` to focus a block (echoed as op 39), and editing I/O
+  parameters with op 30 (input block 0: gate/threshold/decay; output block 11:
+  pan/level) plus op 42 `{51}` for the input type. This is now a normal
+  behaviour on a live preset: clicking an effect sends op 78, while clicking
+  the input or output stage only selects it locally.
 - **F2 renames the active preset.** Pressing **F2** opens the same rename
   prompt as the ⋯ menu's Rename (active User preset on a connected pedal, or
   the offline working copy). The Delete/Backspace and Ctrl/Cmd shortcuts keep

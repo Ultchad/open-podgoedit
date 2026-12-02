@@ -522,6 +522,7 @@ export function toneToStructure(preset: EditPreset): PresetStructure {
   chain.push({
     slot: 0,
     kind: 'input',
+    inputType: asNumber(input['@input']),
     params: [
       input.noiseGate === true,
       asNumber(input.threshold),
@@ -782,7 +783,7 @@ export function structureToEditPreset(
   const dsp0: Record<string, unknown> = {};
   const input = bySlot.get(0);
   dsp0.input = {
-    '@input': 3,
+    '@input': input?.kind === 'input' ? (input.inputType ?? 3) : 3,
     '@model': 'P34_AppDSPFlowInput',
     noiseGate: input?.kind === 'input' ? input.params[0] === true : true,
     threshold: valueAt(

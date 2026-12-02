@@ -254,9 +254,10 @@ Still open:
 5. The knob-sweep capture (object 22) and the `Preset::validate()` follow-up
    from Phase 2.
 
-The step-by-step checklist (local, Docker, WASM, browser and USB capture) is
-[manual-testing-todo](development/manual-testing-todo.md); experiments V1–V7 in
-the [analysis log](reverse-engineering/analysis-log.md) are the queue for the
+The step-by-step checklist (local, Docker, WASM, browser and USB capture) is in
+the local `development/manual-testing-todo.md` (not in the repository);
+experiments V1–V7 in the
+[analysis log](reverse-engineering/analysis-log.md) are the queue for the
 remaining protocol questions.
 
 **Exit criterion:** each completed item is recorded with firmware version,

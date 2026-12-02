@@ -316,9 +316,35 @@ export function paramLabel(param: CatalogParam | null, index: number): string {
  */
 export const KNOB_DISPLAY_SCALE = 10;
 
+/** True when the parameter is the output stage's bipolar pan control. */
+export function isPan(param: CatalogParam | null): boolean {
+  return param?.display === 'pan';
+}
+
 /** True when the parameter is a 0..1 knob shown on the pedal's 0–10 scale. */
 export function isKnob(param: CatalogParam | null): boolean {
-  return param?.min === 0 && param?.max === 1 && param.k === 'cont';
+  return (
+    param?.min === 0 &&
+    param?.max === 1 &&
+    param.k === 'cont' &&
+    !isPan(param)
+  );
+}
+
+/**
+ * Convert a raw value to the units shown in the inspector.
+ *
+ * Pan is bipolar (`-100..100`, centre `0`); 0..1 knobs use the pedal's 0–10
+ * scale; everything else is already in display units.
+ */
+export function displayValue(
+  param: CatalogParam | null,
+  value: number,
+): number {
+  if (isPan(param)) {
+    return (value - 0.5) * 200;
+  }
+  return isKnob(param) ? value * KNOB_DISPLAY_SCALE : value;
 }
 
 /**
@@ -357,6 +383,17 @@ export function formatValue(
     return Math.round(numeric).toString();
   }
 
+  if (isPan(param)) {
+    const pan = Math.max(
+      -100,
+      Math.min(100, Math.round(displayValue(param, numeric))),
+    );
+    if (pan === 0) {
+      return 'Center';
+    }
+    return pan < 0 ? `Left ${-pan}` : `Right ${pan}`;
+  }
+
   if (isKnob(param)) {
     return (numeric * KNOB_DISPLAY_SCALE).toFixed(1);
   }
@@ -365,6 +402,9 @@ export function formatValue(
 
 /** Slider end labels, in the same scale as [`formatValue`]. */
 export function paramRange(param: CatalogParam | null): [string, string] {
+  if (isPan(param)) {
+    return ['Left 100', 'Right 100'];
+  }
   if (isKnob(param)) {
     return ['0', String(KNOB_DISPLAY_SCALE)];
   }
@@ -373,6 +413,9 @@ export function paramRange(param: CatalogParam | null): [string, string] {
 
 /** Numeric bounds in the same scale as [`formatValue`] (for inputs). */
 export function displayRange(param: CatalogParam | null): [number, number] {
+  if (isPan(param)) {
+    return [-100, 100];
+  }
   if (isKnob(param)) {
     return [0, KNOB_DISPLAY_SCALE];
   }
@@ -381,6 +424,9 @@ export function displayRange(param: CatalogParam | null): [number, number] {
 
 /** Convert a value typed in display units back to raw DSP units. */
 export function rawValue(param: CatalogParam | null, display: number): number {
+  if (isPan(param)) {
+    return display / 200 + 0.5;
+  }
   return isKnob(param) ? display / KNOB_DISPLAY_SCALE : display;
 }
 
@@ -424,7 +470,8 @@ export const IO_PARAMS: Record<IoKind, CatalogParam[]> = {
     { n: 'Decay', min: 0.01, max: 1, k: 'cont' },
   ],
   output: [
-    { n: 'Pan', min: 0, max: 1, k: 'cont' },
+    // Raw 0..1, but the pedal shows Left 100 … Center … Right 100.
+    { n: 'Pan', min: 0, max: 1, k: 'cont', display: 'pan' },
     { n: 'Level', min: -120, max: 20, k: 'cont' },
   ],
 };

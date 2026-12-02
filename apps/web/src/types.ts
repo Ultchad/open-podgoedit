@@ -12,6 +12,11 @@ export interface CatalogParam {
   k: ParamKind;
   /** Value labels for discrete parameters. */
   labels?: string[];
+  /**
+   * Special display scale. `pan` is the output stage's bipolar pan control:
+   * raw `0..1` shown as Left 100 … Center … Right 100, not the 0–10 knob scale.
+   */
+  display?: 'pan';
 }
 
 export interface CatalogModel {
@@ -36,7 +41,13 @@ export interface CatalogModel {
 export type ChainParamValue = number | boolean | null;
 
 export type ChainEntry =
-  | { slot: number; kind: 'input'; params: ChainParamValue[] }
+  | {
+      slot: number;
+      kind: 'input';
+      /** Discrete input type (`1` Guitar … `4` USB 3/4), when known. */
+      inputType?: number | null;
+      params: ChainParamValue[];
+    }
   | { slot: number; kind: 'output'; params: ChainParamValue[] }
   | {
       slot: number;

@@ -664,8 +664,10 @@ fn render_chain_entry(out: &mut String, slot: usize, entry: &ChainEntry) {
     out.push_str("{\"slot\":");
     out.push_str(&slot.to_string());
     match entry {
-        ChainEntry::Input { params } => {
-            out.push_str(",\"kind\":\"input\",\"params\":");
+        ChainEntry::Input { input_type, params } => {
+            out.push_str(",\"kind\":\"input\",\"inputType\":");
+            push_json_opt_u64(out, *input_type);
+            out.push_str(",\"params\":");
             push_json_values(out, params);
         }
         ChainEntry::Output { params } => {
@@ -978,7 +980,7 @@ mod tests {
         assert!(json.contains("\"name\":\"US Deluxe Nrm\""));
         assert!(json.contains("\"slot\":3"));
         assert!(json.contains("\"tempo\":120.0"));
-        assert!(json.contains("\"kind\":\"input\""));
+        assert!(json.contains("\"kind\":\"input\",\"inputType\":1,"));
         assert!(json.contains("\"kind\":\"empty\""));
         assert!(json.contains("\"kind\":\"output\""));
         // First processing slot is the volume block (224), bypass on.

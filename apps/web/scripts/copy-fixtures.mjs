@@ -9,6 +9,7 @@ const output = resolve(webRoot, 'public', 'fixtures');
 
 const fixtures = [
   'spec02_obj22_blob.bin',
+  'spec02_obj22_input_wireless.bin',
   'user_setlist.bin',
   'factory_setlist_fw250.bin',
 ];

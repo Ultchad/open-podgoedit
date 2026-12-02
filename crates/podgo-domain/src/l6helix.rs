@@ -83,6 +83,11 @@ pub const MODEL_NO_SNAPSHOT_BYPASS: u64 = 23;
 pub const PARAMS_VALUES: u64 = 4;
 /// Input/output params live at key 7 of the payload.
 pub const IO_PARAMS: u64 = 7;
+/// Input stage setting (`@input` in the vendor JSON) at key 5.
+///
+/// The value is the discrete input type: `1` Guitar, `2` Wireless,
+/// `3` Guitar + Wireless, `4` USB 3/4 (confirmed on hardware 2026-12-01).
+pub const IO_INPUT_SETTING: u64 = 5;
 /// Looper model id lives at key 8.
 pub const LOOPER_MODEL_ID: u64 = 8;
 
@@ -701,6 +706,8 @@ pub struct ControllerAssignment {
 pub enum ChainEntry {
     /// Input stage.
     Input {
+        /// Discrete input type (`1` Guitar … `4` USB 3/4), when present.
+        input_type: Option<u64>,
         /// Positional parameter values.
         params: Vec<Value>,
     },
@@ -841,6 +848,9 @@ fn parse_chain_entry(entry: &Value) -> Option<ChainEntry> {
 
     match class {
         CLASS_INPUT => Some(ChainEntry::Input {
+            input_type: payload
+                .and_then(|p| p.get_u64(IO_INPUT_SETTING))
+                .and_then(Value::as_u64),
             params: io_params(),
         }),
         CLASS_OUTPUT => Some(ChainEntry::Output {
@@ -1193,14 +1203,16 @@ mod tests {
     #[test]
     fn fixture_decodes_input_and_output_params() {
         let preset = Container::parse_preset(FIXTURE).expect("preset parses");
-        let input = preset
+        let (input_type, input) = preset
             .chain
             .iter()
             .find_map(|entry| match entry {
-                ChainEntry::Input { params } => Some(params),
+                ChainEntry::Input { input_type, params } => Some((input_type, params)),
                 _ => None,
             })
             .expect("input stage");
+        // The fixture stores Guitar (index 1) in the input stage's key 5.
+        assert_eq!(*input_type, Some(1));
         // Observed in the fixture: gate off, threshold -48 dB, decay 0.5 s.
         assert_eq!(input.len(), 3);
         assert_eq!(input[0].as_bool(), Some(false));
