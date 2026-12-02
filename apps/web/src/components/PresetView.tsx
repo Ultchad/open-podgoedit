@@ -42,6 +42,8 @@ interface Props {
   onSelectModel?: (index: number | null, model: CatalogModel) => void;
   /** Report the selected chain position so page-level shortcuts know the target. */
   onSelectionChange?: (selection: Selection) => void;
+  /** The user clicked a processing block (live op-78 block focus). */
+  onSelectBlock?: (index: number) => void;
   /** Bounded undo/redo for edits to this preset. */
   canUndo: boolean;
   canRedo: boolean;
@@ -107,6 +109,7 @@ export default function PresetView({
   onEditParam,
   onSelectModel,
   onSelectionChange,
+  onSelectBlock,
   canUndo,
   canRedo,
   onUndo,
@@ -653,7 +656,12 @@ export default function PresetView({
           chain={structure.chain}
           assignments={assignments}
           selected={selected}
-          onSelect={setSelected}
+          onSelect={(selection) => {
+            setSelected(selection);
+            if (typeof selection === 'number') {
+              onSelectBlock?.(selection);
+            }
+          }}
           onMoveBlock={onMoveBlock}
           onBlockMenu={
             onCopyBlock ||

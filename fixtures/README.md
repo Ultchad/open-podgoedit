@@ -5,6 +5,7 @@ Legally obtained, redistributable sample data used by tests.
 | File | Origin | Contents | Redistribution |
 |---|---|---|---|
 | `spec02_obj22_blob.bin` | `openpodgo` MIT test fixtures | `l6-helix` active preset blob | Present in the MIT reference project |
+| `spec02_obj22_input_wireless.bin` | Derived from `spec02_obj22_blob.bin` (this project) | Same preset with input type set to `2` (Wireless), to test that the selector reads the pedal's value | Contains only numeric fields; no personal data |
 | `spec02_a.pgp` | `openpodgo` MIT test fixtures | Official-format `.pgp` export | Present in the MIT reference project |
 | `spec02_obj14.bin` | `openpodgo` MIT test fixtures | Object-14 seal table | Present in the MIT reference project |
 | `user_setlist.bin` | `openpodgo` MIT test fixtures | 128-entry user setlist stream | Present in the MIT reference project |

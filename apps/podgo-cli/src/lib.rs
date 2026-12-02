@@ -128,7 +128,11 @@ pub fn render(report: &Report) -> String {
 
 fn describe_entry(entry: &ChainEntry) -> String {
     match entry {
-        ChainEntry::Input { params } => format!("input ({} params)", params.len()),
+        ChainEntry::Input { input_type, params } => format!(
+            "input type={} ({} params)",
+            input_type.map_or_else(|| "-".to_owned(), |v| v.to_string()),
+            params.len()
+        ),
         ChainEntry::Output { params } => format!("output ({} params)", params.len()),
         ChainEntry::Block(block) => format!(
             "block model={} enabled={} params={} category={}",

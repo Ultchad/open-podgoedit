@@ -43,9 +43,13 @@ This page documents the writes this build performs:
   with op 30: input block **0** (`28:0` input-gate bool, `28:1` threshold,
   `28:2` decay), output block **11** (`28:0` pan 0–1/0.5 centre, `28:1` level in
   dB). `encode_block_focus` (op 78, same body as the remove commit) is added so
-  clicking an effect can select it on the pedal; the input-type menu is a
-  separate **op 42 `{51: int}`** (echoed as op 27), not yet encoded. ITM:
-  capture-backed, not hardware-validated.
+  clicking an effect can select it on the pedal. The input-type menu is a
+  separate **op 42 `{98: 0, 51: int}`** (echoed as op 27), now encoded by
+  `encode_input_type`; the same value is stored in the preset body as
+  `body[0][22][0][20][5]` (`@input` in the vendor JSON), which is where the
+  editor reads the selector's initial value. Hardware confirmed the mapping on
+  2026-12-01: `1 = Guitar`, `2 = Wireless`, `3 = Guitar + Wireless`,
+  `4 = USB 3/4`. ITM: capture-backed, not hardware-validated for every label.
 - **Full backup and restore (`.pgbak` + operation 5)** — read both setlists
   and every non-empty slot into a self-checking container, then stream the raw
   bodies back. The restore frame layout comes from

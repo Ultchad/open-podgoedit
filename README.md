@@ -96,7 +96,7 @@ any other data.
 - [Development setup](docs/development/setup.md)
 - [Android build & USB bridge](docs/development/android.md)
 - [Desktop (Tauri) shell](docs/development/desktop.md)
-- [Hardware test list](docs/development/manual-testing-todo.md)
+- Hardware test list: local `docs/development/manual-testing-todo.md` (not in the repository)
 
 **Project**
 - [Roadmap & exit criteria](docs/roadmap.md)

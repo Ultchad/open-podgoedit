@@ -1311,7 +1311,7 @@ test('offers only the .pgp export in the preset menu', async ({ page }) => {
   await page.keyboard.press('Escape');
 });
 
-test('Developer tools list the Feature in Deployment toggles, off by default', async ({
+test('Developer tools list the Feature in Deployment toggle, off by default', async ({
   page,
 }) => {
   await page.goto('/');
@@ -1324,11 +1324,11 @@ test('Developer tools list the Feature in Deployment toggles, off by default', a
   const section = page.locator('.feature-card');
   await expect(section).toBeVisible();
   await expect(section.getByText('Effect displacement')).toBeVisible();
-  await expect(section.getByText('Select effect on click')).toBeVisible();
+  // Select-effect-on-click is a normal app behaviour now, not a dev toggle.
+  await expect(section.getByText('Select effect on click')).toHaveCount(0);
 
-  // Both are off until a user enables them for testing.
+  // Effect displacement stays off until a user enables it for testing.
   await expect(section.locator('#feature-move')).not.toBeChecked();
-  await expect(section.locator('#feature-focus')).not.toBeChecked();
-  await section.locator('#feature-focus').check();
-  await expect(section.locator('#feature-focus')).toBeChecked();
+  await section.locator('#feature-move').check();
+  await expect(section.locator('#feature-move')).toBeChecked();
 });

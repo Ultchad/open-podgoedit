@@ -37,7 +37,7 @@ The session follows this order:
 | 1021 | H→D | op 71 save again | 0 |
 
 Re-read it with the helper scripts described in
-`docs/development/manual-testing-todo.md` (§3 — capture): USBPcap writes a
+`docs/development/manual-testing-todo.md` (§4.3 — capture required): USBPcap writes a
 pcapng file, and this project has no `tshark` dependency (the Rust reader and
 the small
 Python decoder both work offline).
