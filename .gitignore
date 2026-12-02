@@ -366,6 +366,7 @@ captures/
 *.pcapng
 reverse/
 .reverse-tmp/
+docs/development/manual-testing-todo.md
 
 # Extracted official binaries/resources (kept outside the repo in practice)
 *.exe
