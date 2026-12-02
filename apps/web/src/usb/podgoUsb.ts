@@ -306,7 +306,14 @@ export class PodgoUsbConnection implements PodgoConnection {
 
   /** Drop packets queued before the next request (handshake retry). */
   discard(): void {
-    this.queue.length = 0;
+    // Drop stale read/write replies, but keep pedal events. A live edit's
+    // settle window discards twice, and a knob turn arriving in that window
+    // must still reach the live-sync poll instead of disappearing.
+    for (let index = this.queue.length - 1; index >= 0; index -= 1) {
+      if (!isEventChannel(this.queue[index])) {
+        this.queue.splice(index, 1);
+      }
+    }
   }
 
   /**
