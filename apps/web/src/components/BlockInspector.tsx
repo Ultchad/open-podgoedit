@@ -21,9 +21,10 @@ import {
   canSwapModel,
   categoryColor,
   displayRange,
+  displayValue,
   formatValue,
   isKnob,
-  KNOB_DISPLAY_SCALE,
+  isPan,
   modelById,
   modelsInCategory,
   paramAt,
@@ -160,6 +161,16 @@ export default function BlockInspector({
   const enabled =
     entry?.kind === 'block' || entry?.kind === 'looper' ? entry.enabled : true;
   const empty = !entry || entry.kind === 'empty' || entry.kind === 'unknown';
+  // The preset body carries the pedal's current input type; fall back to
+  // Guitar only when an old/partial read did not include it.
+  const inputType =
+    entry?.kind === 'input' &&
+    entry.inputType !== null &&
+    entry.inputType !== undefined &&
+    entry.inputType >= 1 &&
+    entry.inputType <= 4
+      ? entry.inputType
+      : 1;
 
   // A chain with no blocks selects an empty slot: the official app opens the
   // Model Select in that case, so do the same.
@@ -325,7 +336,7 @@ export default function BlockInspector({
             <label className="input-type">
               <span>Input type</span>
               <select
-                defaultValue={1}
+                value={inputType}
                 title="Switch the pedal's input source (op 42)"
                 onChange={(event) =>
                   onSetInputType(Number(event.target.value))
@@ -475,9 +486,10 @@ function ParamRow({
   const [low, high] = displayRange(param);
   const current =
     typeof value === 'boolean' ? (value ? 1 : 0) : (value ?? low);
-  const currentDisplay = isKnob(param)
-    ? current * KNOB_DISPLAY_SCALE
-    : Math.min(high, Math.max(low, current));
+  const currentDisplay = Math.min(
+    high,
+    Math.max(low, displayValue(param, current)),
+  );
   const [draft, setDraft] = useState(() => formatDraft(currentDisplay, param));
   const [typing, setTyping] = useState(false);
   const [controllerMenu, setControllerMenu] = useState<{
@@ -493,9 +505,11 @@ function ParamRow({
 
   // 0.1 on the pedal's 0–10 knobs; finer for parameters that live in real
   // units (ms, Hz, dB). 200 steps keeps the drag usable either way.
-  const sliderStep = isKnob(param)
-    ? 0.1
-    : Math.max((high - low) / 200, 0.001);
+  const sliderStep = isPan(param)
+    ? 1
+    : isKnob(param)
+      ? 0.1
+      : Math.max((high - low) / 200, 0.001);
 
   function commit(display: number) {
     const clamped = Math.min(high, Math.max(low, display));
@@ -735,6 +749,9 @@ function ParamRow({
 function formatDraft(value: number, param: CatalogParam | null): string {
   if (!Number.isFinite(value)) {
     return '';
+  }
+  if (isPan(param)) {
+    return String(Math.round(value));
   }
   return isKnob(param)
     ? String(Number(value.toFixed(1)))

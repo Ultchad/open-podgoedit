@@ -456,14 +456,6 @@ export default function App() {
       return false;
     }
   });
-  /** Clicking an effect switches the pedal's selected effect (op 78). */
-  const [featureFocus, setFeatureFocus] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('podgo.feature.focus') === '1';
-    } catch {
-      return false;
-    }
-  });
   /**
    * User slot the pedal had active when it was last read.
    *
@@ -1944,6 +1936,19 @@ export default function App() {
           ),
         };
       });
+      return { ...current, chain };
+    });
+  }
+
+  /** Reflect an accepted input-type write in the in-memory structure only. */
+  function applyLocalInputType(inputType: number) {
+    setStructure((current) => {
+      if (!current) {
+        return current;
+      }
+      const chain = current.chain.map((entry) =>
+        entry.kind === 'input' ? { ...entry, inputType } : entry,
+      );
       return { ...current, chain };
     });
   }
@@ -3951,8 +3956,12 @@ export default function App() {
       });
       setDirty(true);
       setSaveNotice(null);
+      // Keep assign and remove as separate queue entries: coalescing them by
+      // block/param would drop the assign when both are queued before the
+      // first one drains (the pedal then sees only the remove).
+      const action = controller === null ? 'remove' : 'assign';
       queueLiveWrite(
-        `controller:${block + 1}:${paramIndex}`,
+        `controller:${block + 1}:${paramIndex}:${action}`,
         controller === null
           ? `${param.n} no longer follows a controller`
           : `${param.n} → ${controllerLabel(controller)}`,
@@ -6413,33 +6422,20 @@ export default function App() {
   }, []);
 
   // Clicking an effect on a live pedal preset switches the pedal's edit focus
-  // to that effect (op 78 block-focus), mirroring the official editor. This
-  // only fires for a real processing block on the pedal's active preset (not
-  // for an offline copy, where there is no pedal to select on).
-  useEffect(() => {
-    const block = selectedBlock;
+  // to that effect (op 78 block-focus), mirroring the official editor. This is
+  // always on for a real processing block on the pedal's active preset; the
+  // input/output stages are exempt, and an offline copy has no pedal to select
+  // on. It fires from the click, not from a selection effect, so loading a
+  // preset does not move the pedal's focus on its own.
+  function focusLiveBlock(block: number) {
     const connection = connectionRef.current;
-    if (
-      block === null ||
-      !featureFocus ||
-      !connection ||
-      !connected ||
-      !activePresetLoaded ||
-      workingDoc !== null
-    ) {
+    if (!connection || !connected || !activePresetLoaded || workingDoc !== null) {
       return;
     }
     queueLiveWrite(`focus:${block + 1}`, `select block ${block + 1}`, () =>
       focusBlock(connection, { block: block + 1 }, reportProgress),
     );
-  }, [
-    selectedBlock,
-    featureFocus,
-    connected,
-    activePresetLoaded,
-    workingDoc,
-    // connection is a ref, not a dependency; the rest are read each render.
-  ]);
+  }
 
   return (
     <main
@@ -6634,6 +6630,11 @@ export default function App() {
               onEditParam={editWorkingParam}
               onSelectModel={changeModel}
               onSelectionChange={handleSelectionChange}
+              onSelectBlock={
+                connected && activePresetLoaded && workingDoc === null
+                  ? focusLiveBlock
+                  : undefined
+              }
               canUndo={historyDepth.past > 0}
               canRedo={historyDepth.future > 0}
               onUndo={undoEdit}
@@ -6656,8 +6657,19 @@ export default function App() {
                       if (!connection) {
                         return;
                       }
-                      queueLiveWrite(`input-type`, `input type ${index}`, () =>
-                        writeInputType(connection, { index }, reportProgress),
+                      queueLiveWrite(
+                        `input-type`,
+                        `input type ${index}`,
+                        async () => {
+                          await writeInputType(
+                            connection,
+                            { index },
+                            reportProgress,
+                          );
+                          // Keep the selector on the pedal's new value even
+                          // before the next full read.
+                          applyLocalInputType(index);
+                        },
                       );
                     }
                   : undefined
@@ -6873,7 +6885,7 @@ export default function App() {
             <h2>Feature in Deployment</h2>
           </div>
           <p className="hint">
-            Camera-captured but not yet vetted on hardware. Enabling one opts
+            Camera-captured but not yet vetted on hardware. Enabling it opts
             into the live write, so keep a User slot backed up as a <code>.pgb</code>{' '}
             before testing.
           </p>
@@ -6902,34 +6914,6 @@ export default function App() {
               <span className="feature-toggle-desc">
                 Allow reordering the chain live (operation 21). Off by default:
                 a pedal crash on 2026-11-24 is why it needs testing first.
-              </span>
-            </span>
-          </label>
-          <label className="feature-toggle">
-            <input
-              id="feature-focus"
-              type="checkbox"
-              checked={featureFocus}
-              onChange={() => {
-                const next = !featureFocus;
-                setFeatureFocus(next);
-                try {
-                  localStorage.setItem('podgo.feature.focus', next ? '1' : '0');
-                } catch {
-                  /* ignore storage failures */
-                }
-                appendLog(
-                  next
-                    ? 'Feature in Deployment: select-effect-on-click ENABLED. Op-78 block focus will be sent when clicking an effect.'
-                    : 'Feature in Deployment: select-effect-on-click disabled. Clicking an effect only selects it locally.',
-                );
-              }}
-            />
-            <span>
-              <span className="feature-toggle-name">Select effect on click</span>
-              <span className="feature-toggle-desc">
-                Clicking an effect switches the pedal's selected effect (op 78),
-                like the official editor. Off by default until a hardware pass.
               </span>
             </span>
           </label>

@@ -193,6 +193,30 @@ function readMsgpack(
   }
 }
 
+/** Operation code (key 100) of one recorded OUT frame. */
+function writeOp(row: number[]): number | null {
+  const body = readMsgpack(new Uint8Array(row), 24).value as {
+    [key: number]: MsgValue;
+  };
+  const op = body[100];
+  return typeof op === 'number' ? op : null;
+}
+
+/**
+ * Recorded OUT frames with the op-78 block-focus writes removed.
+ *
+ * Clicking a processing block on a live preset now always sends op 78, so
+ * tests that assert the writes of a specific edit filter those focus frames
+ * out instead of counting them as part of the edit.
+ */
+async function writesWithoutFocus(page: Page): Promise<number[][]> {
+  const writes = await page.evaluate(
+    () =>
+      (window as unknown as { __podgoWrites?: number[][] }).__podgoWrites ?? [],
+  );
+  return writes.filter((row) => writeOp(row) !== 78);
+}
+
 /**
  * In-page fake WebUSB device.
  *
@@ -1676,10 +1700,7 @@ test('sends live parameter edits then stores them with Ctrl+S', async ({
   await expect(page.locator('.report.log')).toContainText(
     'Live: Tube Drive · Drive = 0.5 (live, not stored) sent to the pedal',
   );
-  const writesBefore = await page.evaluate(
-    () =>
-      (window as unknown as { __podgoWrites?: number[][] }).__podgoWrites ?? [],
-  );
+  const writesBefore = await writesWithoutFocus(page);
   expect(writesBefore).toHaveLength(1);
   const liveBody = readMsgpack(new Uint8Array(writesBefore[0]), 24).value;
   const live = liveBody as { [key: number]: MsgValue };
@@ -1723,10 +1744,7 @@ test('sends live parameter edits then stores them with Ctrl+S', async ({
 
   // Two commands: the live parameter (op 30) then the store (op 71), so the
   // change survives a preset switch or a reboot.
-  const writes = await page.evaluate(
-    () =>
-      (window as unknown as { __podgoWrites?: number[][] }).__podgoWrites ?? [],
-  );
+  const writes = await writesWithoutFocus(page);
   expect(writes).toHaveLength(2);
 
   const stored = readMsgpack(new Uint8Array(writes[1]), 24).value as {
@@ -3087,10 +3105,7 @@ test('sends op 41 when bypass is tapped on a connected preset', async ({
     'Live: block 3 enabled sent to the pedal (not stored).',
   );
 
-  const writes = await page.evaluate(
-    () =>
-      (window as unknown as { __podgoWrites?: number[][] }).__podgoWrites ?? [],
-  );
+  const writes = await writesWithoutFocus(page);
   expect(writes).toHaveLength(1);
   const body = readMsgpack(new Uint8Array(writes[0]), 24).value as {
     [key: number]: MsgValue;
@@ -3111,10 +3126,7 @@ test('sends op 41 when bypass is tapped on a connected preset', async ({
     /Save verified: User 01C reads "US Deluxe Nrm"|save verification/,
     { timeout: 20_000 },
   );
-  const after = await page.evaluate(
-    () =>
-      (window as unknown as { __podgoWrites?: number[][] }).__podgoWrites ?? [],
-  );
+  const after = await writesWithoutFocus(page);
   expect(after).toHaveLength(2);
   expect(
     (readMsgpack(new Uint8Array(after[1]), 24).value as {
@@ -3325,15 +3337,12 @@ test.describe('editing a connected preset on a phone viewport', () => {
     await expect(page.locator('.inspector-model')).toHaveText(chosen);
     await expect(page.locator('.readonly-chip')).toHaveText('unsaved changes');
 
-    // Armed, the swap is live: operation 40 already reached the pedal.
+    // Armed, the swap is live: operation 40 already reached the pedal. Match
+    // the model write, not the op-78 focus log from selecting the block.
     await expect(page.locator('.report.log')).toContainText(
-      'sent to the pedal (not stored).',
+      /Live: block \d+ → .+ sent to the pedal \(not stored\)\./,
     );
-    const writesBefore = await page.evaluate(
-      () =>
-        (window as unknown as { __podgoWrites?: number[][] }).__podgoWrites ??
-        [],
-    );
+    const writesBefore = await writesWithoutFocus(page);
     expect(writesBefore).toHaveLength(1);
 
     await page.locator('#save-preset').tap();
@@ -3346,11 +3355,7 @@ test.describe('editing a connected preset on a phone viewport', () => {
 
     // Operation 40 carries the raw block and the nested model node; operation
     // 71 then stores the preset. The layout follows the MIT reference capture.
-    const writes = await page.evaluate(
-      () =>
-        (window as unknown as { __podgoWrites?: number[][] }).__podgoWrites ??
-        [],
-    );
+    const writes = await writesWithoutFocus(page);
     expect(writes).toHaveLength(2);
     const modelBody = readMsgpack(new Uint8Array(writes[0]), 24).value as {
       [key: number]: MsgValue;
@@ -3450,16 +3455,12 @@ test.describe('editing a connected preset on a phone viewport', () => {
     );
 
     await expect(page.locator('.report.log')).toContainText(
-      'sent to the pedal (not stored).',
+      /Live: block \d+ → .+ sent to the pedal \(not stored\)\./,
     );
     page.once('dialog', (dialog) => void dialog.accept());
     await page.locator('#save-preset').tap();
     await expect(page.locator('.report.log')).toContainText('Save: stored');
-    const writes = await page.evaluate(
-      () =>
-        (window as unknown as { __podgoWrites?: number[][] }).__podgoWrites ??
-        [],
-    );
+    const writes = await writesWithoutFocus(page);
     expect(writes).toHaveLength(2);
     const modelBody = readMsgpack(new Uint8Array(writes[0]), 24).value as {
       [key: number]: MsgValue;
@@ -3548,16 +3549,9 @@ test.describe('editing a connected preset on a phone viewport', () => {
     // Operation 40 first, then one op 30 per numeric parameter, then op 71.
 
     // Pending drafts are flushed before the store command.
-    const writes = await page.evaluate(
-      () =>
-        (window as unknown as { __podgoWrites?: number[][] }).__podgoWrites ??
-        [],
-    );
+    const writes = await writesWithoutFocus(page);
     expect(writes.length).toBeGreaterThanOrEqual(3);
-    const readOp = (row: number[]) =>
-      (readMsgpack(new Uint8Array(row), 24).value as {
-        [key: number]: MsgValue;
-      })[100];
+    const readOp = (row: number[]) => writeOp(row);
     expect(readOp(writes[0])).toBe(40);
     expect(readOp(writes[writes.length - 1])).toBe(71);
     for (let row = 1; row < writes.length - 1; row += 1) {
@@ -3815,10 +3809,7 @@ test('recalls, renames and colours snapshots on the pedal', async ({ page }) => 
   expect(commands[3].fields[74]).toBe(11);
   expect(commands[3].fields[29]).toBe(true);
 
-  const writes = await page.evaluate(
-    () =>
-      (window as unknown as { __podgoWrites?: number[][] }).__podgoWrites ?? [],
-  );
+  const writes = await writesWithoutFocus(page);
   expect(writes).toHaveLength(1);
   const stored = readMsgpack(new Uint8Array(writes[0]), 24).value as {
     [key: number]: MsgValue;
@@ -3869,12 +3860,14 @@ test('assigns and removes an FS controller on a connected preset (op 37/36)', as
   );
 
   const commands = await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          (window as unknown as { __podgoSnapshots?: LooseCommand[] })
-            .__podgoSnapshots?.length ?? 0,
-      ),
+    .poll(
+      () =>
+        page.evaluate(
+          () =>
+            (window as unknown as { __podgoSnapshots?: LooseCommand[] })
+              .__podgoSnapshots?.length ?? 0,
+        ),
+      { timeout: 20_000 },
     )
     .toBe(2);
   void commands;
@@ -3947,7 +3940,7 @@ test('assigns a bypass footswitch on a connected preset (op 56)', async ({
   expect(records[0].fields[102]).toBe(0);
 });
 
-test('clicking an effect sends op 78 when the select-on-click feature is on', async ({
+test('clicking an effect always sends op 78 on a live preset', async ({
   page,
 }) => {
   const fixture = smallSetlist(['Lead A', 'Lead B']);
@@ -3964,10 +3957,8 @@ test('clicking an effect sends op 78 when the select-on-click feature is on', as
     /POD Go \(fake\)/,
   );
 
-  // Enable the "Select effect on click" Feature in Deployment toggle.
-  await page.locator('#feature-focus').check();
-
-  // Clicking a processing block should switch the pedal's selected effect.
+  // No feature toggle: clicking a processing block switches the pedal's
+  // selected effect by default.
   await page.locator('.block-tile').nth(2).click();
 
   const writes = await expect
@@ -3996,12 +3987,49 @@ test('clicking an effect sends op 78 when the select-on-click feature is on', as
   expect(inner[98]).toBeGreaterThanOrEqual(1);
 });
 
-test('input-type selector sends op 42 on the connected input stage', async ({
-  page,
-}) => {
+test('output pan uses the pedal Left/Center/Right scale', async ({ page }) => {
   const fixture = smallSetlist(['Lead A', 'Lead B']);
   const preset = readFileSync(
     new URL('../public/fixtures/spec02_obj22_blob.bin', import.meta.url),
+  ).toString('base64');
+  await page.addInitScript(fakeWebUsb, { fixture, preset });
+
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  await openDevTools(page);
+  await page.locator('#connect').click();
+  await expect(page.locator('.device-card .badge')).toHaveText(
+    /POD Go \(fake\)/,
+  );
+
+  await page.locator('.chain-end').nth(1).click();
+  const pan = page.locator('.param-row').filter({ hasText: 'Pan' }).first();
+  // Fixture pan is raw 0.5, which the pedal shows as Center.
+  await expect(pan.locator('.param-value')).toHaveText('Center');
+  await expect(pan.locator('.param-range span')).toHaveText([
+    'Left 100',
+    'Right 100',
+  ]);
+
+  // The slider runs in the pedal's -100..100 display units.
+  const slider = pan.locator('input[type="range"]');
+  await slider.focus();
+  await slider.press('Home');
+  await expect(pan.locator('.param-value')).toHaveText('Left 100');
+  await slider.press('End');
+  await expect(pan.locator('.param-value')).toHaveText('Right 100');
+});
+
+test('input-type selector shows the pedal value and sends op 42', async ({
+  page,
+}) => {
+  const fixture = smallSetlist(['Lead A', 'Lead B']);
+  // This copy stores Wireless (index 2), so a hardcoded default would fail.
+  const preset = readFileSync(
+    new URL(
+      '../public/fixtures/spec02_obj22_input_wireless.bin',
+      import.meta.url,
+    ),
   ).toString('base64');
   await page.addInitScript(fakeWebUsb, { fixture, preset });
 
@@ -4024,9 +4052,14 @@ test('input-type selector sends op 42 on the connected input stage', async ({
     'Guitar + Wireless',
     'USB 3/4',
   ]);
+  // The selector starts on the preset's stored input type (Wireless = 2),
+  // not a hardcoded Guitar default.
+  await expect(selector).toHaveValue('2');
 
   // Switch to USB 3/4 (index 4): op 42 `{98: 0, 51: 4}`.
   await selector.selectOption('4');
+  // The accepted write updates the controlled selector before a full re-read.
+  await expect(selector).toHaveValue('4');
   const writes = await expect
     .poll(() =>
       page.evaluate(

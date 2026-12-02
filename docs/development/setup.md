@@ -40,7 +40,8 @@ A non-zero exit means malformed input or a round-trip mismatch; do not write
 such a blob back to a device.
 
 For the full manual validation checklist (local, Docker, WASM, browser and
-hardware capture), see [manual-testing-todo](manual-testing-todo.md).
+hardware capture), see the local `manual-testing-todo.md` (not in the
+repository).
 
 ## 2c. Local web test
 
