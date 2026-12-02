@@ -9,10 +9,12 @@ semantic versioning once it reaches 1.0.
 - **System info from the WASM badge.** Clicking the **WASM ready** badge opens
   Developer tools → **System info**, showing app/WASM versions, WASM linear
   memory, browser and transport details, plus **Copy info** for bug reports.
-- **Factory presets explain the offline path.** Factory preset bodies are not
-  bundled, so clicking one offline now offers **Import a .pgb…** in the notice,
-  opening the import dialog so a backup's factory presets can be brought in as
-  editable User copies.
+- **Factory presets can become editable User copies offline.** Factory preset
+  bodies are not bundled, so clicking one offline now offers **Create User
+  copy**, which seeds a default preset named after the factory slot in the
+  first free User slot. **Import a .pgb…** remains available in the same notice
+  for bringing in a backup's factory presets, and the factory **Copy to…** menu
+  action can target a chosen User slot instead of the first free one.
 - **Preset menu trimmed; backup export moved.** The preset right-click/⋯ menu
   now offers a single **Export .pgp** item. The **Backup (.pgb)** rebuild of the
   imported backup (previously a toolbar button and menu item) is now a scope in
