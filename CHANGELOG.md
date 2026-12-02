@@ -31,8 +31,8 @@ semantic versioning once it reaches 1.0.
   user-focused (install, connect, features, status) and moved the build,
   CLI, WASM, Docker and CI details into
   [docs/development/technical-guide.md](docs/development/technical-guide.md).
-  Rewrote the [manual testing list](docs/development/manual-testing-todo.md)
-  to keep only **untested / next** checks, annotating each item with its source
+  Rewrote the manual testing list (kept locally, not in the repository) to keep
+  only **untested / next** checks, annotating each item with its source
   (**official app** vs **our Web UI**), and dropped the completed sections.
 - **Input/output stage parameters load and are editable.** The decoder now
   reads the input/output params map correctly (`payload[7][4]` instead of
@@ -65,6 +65,10 @@ semantic versioning once it reaches 1.0.
   `0x0c` instead of the usual `0x04`, matching every op-36 frame in
   `podgo-snapshots.pcapng`. The pedal previously acknowledged the removal but
   kept the controller. Awaiting a hardware retest.
+- **Controller assign and remove stay separate writes.** The live queue keyed
+  both by block/param, so a remove queued before the assign drained replaced
+  it and the pedal saw only the remove. They now use distinct keys and go out
+  in order.
 - **Feature in Deployment section.** Developer tools now has a **Feature in
   Deployment** panel (off by default, persisted) for the camera-captured,
   not-yet-hardware-vetted **Effect displacement** write (op-21 chain reorder on
