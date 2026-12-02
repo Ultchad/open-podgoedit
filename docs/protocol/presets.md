@@ -276,7 +276,11 @@ Reassembly rules:
 - Keep the data carried by the open response as the head of the buffer.
 - Place each chunk payload at `head_len + (offset - 0x1000)`; the next chunk
   overwrites the repeated half instead of appending duplicates.
-- Stop on an empty payload, or once 128 entries are visible.
+- Stop on an empty payload, or once 128 entries are visible. An empty payload
+  **before the first chunk** is treated as a stray acknowledgement from a slow
+  host: keep asking for the same offset instead of ending the stream. Object 22
+  (a preset body) and a setlist always carry data, so the same rule applies to
+  both. A read that still ends early is retried from a fresh handshake.
 - Cap the stream at 64 chunks / 64 KiB.
 - Streaming requires a fresh session; a second stream on a used session
   desynchronises the device, so reconnect first.

@@ -14,8 +14,10 @@ import {
   type PedalEvent,
 } from './wasmClient';
 
-/** One-time wait for the first event poll when live sync starts. */
-const EVENT_PROBE_MS = 400;
+/** Wait for the first event poll when live sync starts. */
+const EVENT_PROBE_MS = 1_200;
+/** A slow host can miss one poll and answer the next. */
+const EVENT_PROBE_ATTEMPTS = 3;
 import {
   describeDevice,
   isUserCancellation,
@@ -1318,10 +1320,22 @@ export default function App() {
             if (connectionRef.current !== connection) {
               continue;
             }
-            // The first poll is a one-shot probe: a pedal that never answers
-            // it cannot be watched live, and a silent loop would hide that.
+            // The first polls are a probe: a pedal that never answers one
+            // cannot be watched live, and a silent loop would hide that. Retry
+            // on slow hosts, where the first poll can arrive after the wait.
             if (!probed) {
-              probed = await events.probe(EVENT_PROBE_MS);
+              for (
+                let attempt = 1;
+                attempt <= EVENT_PROBE_ATTEMPTS && !probed;
+                attempt += 1
+              ) {
+                probed = await events.probe(EVENT_PROBE_MS);
+                if (!probed && attempt < EVENT_PROBE_ATTEMPTS) {
+                  await new Promise<void>((resolve) => {
+                    setTimeout(resolve, 200 * attempt);
+                  });
+                }
+              }
               if (!probed) {
                 if (!live.stop) {
                   liveSyncFailedRef.current = true;
@@ -3176,10 +3190,35 @@ export default function App() {
             `(${sent.attempts} attempt(s)); applied to the pedal, not stored.`,
         );
         setDirty(true);
-        await loadActivePreset(
+        // Operation 21 keeps settling after the last frame. Give the pedal a
+        // moment, then re-read; a slow host can miss one refresh and make the
+        // next move look broken.
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 300);
+        });
+        let refresh = await loadActivePreset(
           connection,
           'Refreshing after the chain move…',
         );
+        if (!refresh.ok) {
+          await new Promise<void>((resolve) => {
+            setTimeout(resolve, 600);
+          });
+          refresh = await loadActivePreset(
+            connection,
+            'Retrying the refresh after the chain move…',
+          );
+        }
+        if (!refresh.ok) {
+          setSaveNotice({
+            kind: 'info',
+            text:
+              `Block moved from ${from + 1} to ${to + 1} on the pedal, but ` +
+              'the editor could not re-read it. Use Read active preset ' +
+              'before making another change.',
+          });
+          return;
+        }
         setSaveNotice({
           kind: 'info',
           text:

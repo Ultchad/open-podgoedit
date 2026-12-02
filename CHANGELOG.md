@@ -62,6 +62,14 @@ semantic versioning once it reaches 1.0.
   on the first in-stream status, so later frames carried an unexpected cursor
   and the pedal silently ignored the move. Still gated behind Developer tools
   pending a hardware retest.
+- **Slow hosts no longer truncate preset reads or the second effect move.** A
+  stray empty acknowledgement before the first preset/setlist chunk is now
+  ignored instead of ending the stream, and a read that still ends early or
+  drops a chunk is retried from a fresh handshake. The chain move now lets the
+  pedal settle and retries its refresh, and the live-sync probe waits longer
+  and retries, so slow Android/WebUSB hosts stop reporting false truncation and
+  "live sync unavailable" errors. A live edit's drain no longer discards pedal
+  events that arrived while the write was settling.
 - **Controller removal uses the captured command byte.** Operation 36 (remove a
   parameter's FS/EXP controller) now goes out with write-channel command byte
   `0x0c` instead of the usual `0x04`, matching every op-36 frame in

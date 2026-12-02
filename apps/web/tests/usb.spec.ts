@@ -239,6 +239,8 @@ function fakeWebUsb({
   padObject = false,
   dropHandshakeAfterObject = false,
   dropFirstWriteHandshake = false,
+  spuriousEmptyFirstChunk = false,
+  truncatePresetRead = 0,
 }: {
   fixture: string;
   factoryFixture?: string;
@@ -248,6 +250,9 @@ function fakeWebUsb({
   padObject?: boolean;
   dropHandshakeAfterObject?: boolean;
   dropFirstWriteHandshake?: boolean;
+  spuriousEmptyFirstChunk?: boolean;
+  /** 1-based object-22 read to cut short; a retry then succeeds. */
+  truncatePresetRead?: number;
 }): void {
   const bytes = Uint8Array.from(atob(fixture), (char) => char.charCodeAt(0));
   const factoryBytes = factoryFixture
@@ -373,6 +378,12 @@ function fakeWebUsb({
   let currentObject: number | null = null;
   // `0` after an open stream that selected Factory, `1` for User.
   let currentSetlist = 1;
+  // Object-22 opens seen so far (one full read may include several objects).
+  let presetBodyReads = 0;
+  // A stray empty ack is owed before the next object-22 data chunk.
+  let emptyChunkPending = false;
+  // The real data frame that follows that bare ack in the same transfer.
+  let followUpFrame: Uint8Array | null = null;
   let dropNextRequest = false;
   let droppedHandshake = false;
   const queued: Uint8Array[] = [];
@@ -1140,13 +1151,17 @@ function fakeWebUsb({
     if (operation === 22 || operation === 23) {
       // Streamed object: the open acknowledgement carries no data.
       currentObject = operation;
+      if (operation === 22) {
+        presetBodyReads += 1;
+        emptyChunkPending = spuriousEmptyFirstChunk;
+      }
       payload = new Uint8Array(0);
     } else if (
       request.length === 16 &&
       seq >= 0x08 &&
       cursor >= 0x1000
     ) {
-      const stream =
+      let stream =
         currentObject === 23
           ? stateMessageFor(activeSlot)
           : currentObject === 22 && objectMessage.length > 0
@@ -1154,17 +1169,41 @@ function fakeWebUsb({
             : currentSetlist === 0 && factoryBytes
               ? factoryBytes
               : setlistBytes;
-      const relative = cursor - 0x1000;
-      if (relative < stream.length) {
-        const end = Math.min(relative + 496, stream.length);
-        payload = stream.slice(relative, end);
-      } else if (dropHandshakeAfterObject && !droppedHandshake) {
-        // The pedal goes silent on the first handshake after an object.
-        droppedHandshake = true;
-        dropNextRequest = true;
+      if (
+        currentObject === 22 &&
+        truncatePresetRead !== 0 &&
+        presetBodyReads === truncatePresetRead
+      ) {
+        // Slow-host symptom: the stream stops one chunk early.
+        stream = stream.slice(0, Math.max(0, stream.length - 64));
+      }
+      if (currentObject === 22 && emptyChunkPending) {
+        // Slow-host symptom: a bare ack arrives before the first data frame,
+        // and the data follows immediately on the same request.
+        emptyChunkPending = false;
+        payload = new Uint8Array(0);
+        const relative = cursor - 0x1000;
+        if (relative < stream.length) {
+          const end = Math.min(relative + 496, stream.length);
+          followUpFrame = readFrame(request, stream.slice(relative, end));
+        }
+      } else {
+        const relative = cursor - 0x1000;
+        if (relative < stream.length) {
+          const end = Math.min(relative + 496, stream.length);
+          payload = stream.slice(relative, end);
+        } else if (dropHandshakeAfterObject && !droppedHandshake) {
+          // The pedal goes silent on the first handshake after an object.
+          droppedHandshake = true;
+          dropNextRequest = true;
+        }
       }
     }
 
+    return readFrame(request, payload);
+  }
+
+  function readFrame(request: Uint8Array, payload: Uint8Array): Uint8Array {
     const response = new Uint8Array(16 + payload.length);
     response[0] = 0x08;
     response[3] = 0x18;
@@ -1306,6 +1345,7 @@ function fakeWebUsb({
         dropNextRequest = false;
         return { status: 'ok', bytesWritten: request.length };
       }
+      followUpFrame = null;
       const response = responseFor(request);
       if (response) {
         // With `eventFlood`, an event frame lands ahead of the reply so the
@@ -1314,6 +1354,11 @@ function fakeWebUsb({
           deliver(eventFrame());
         }
         deliver(response);
+        if (followUpFrame) {
+          // A slow host delivers the data frame right after the bare ack.
+          deliver(followUpFrame);
+          followUpFrame = null;
+        }
       }
       return { status: 'ok', bytesWritten: request.length };
     },
@@ -2641,6 +2686,80 @@ test('streams one op-21 chain upload with a single cursor when effect displaceme
   // The move adds the official 128-byte scratch list under key 12.
   expect(raw.length).toBeGreaterThan(3823);
   expect(errors).toEqual([]);
+});
+
+test('completes a second chain move after a stray empty chunk', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => errors.push(error.message));
+
+  const fixture = smallSetlist(['Lead A', 'Lead B']);
+  const preset = readFileSync(
+    new URL('../public/fixtures/spec02_obj22_blob.bin', import.meta.url),
+  ).toString('base64');
+  await page.addInitScript(fakeWebUsb, {
+    fixture,
+    preset,
+    spuriousEmptyFirstChunk: true,
+  });
+
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  await openDevTools(page);
+  await page.locator('#connect').click();
+  await expect(page.locator('.device-card .badge')).toHaveText(
+    /POD Go \(fake\)/,
+  );
+  await page.locator('#feature-move').check();
+
+  // First move: the read tolerates the bare ack and the upload succeeds.
+  await page.locator('.block-tile').nth(2).click({ button: 'right' });
+  await page.locator('#block-menu-move-right').click();
+  await expect(page.locator('#save-notice')).toContainText(
+    'Block moved from 3 to 4',
+  );
+
+  // Second move used to fail on the refresh read. It must work the same way.
+  await page.locator('.block-tile').nth(3).click({ button: 'right' });
+  await page.locator('#block-menu-move-left').click();
+  await expect(page.locator('#save-notice')).toContainText(
+    'Block moved from 4 to 3',
+  );
+  await expect(page.locator('#save-notice')).not.toHaveClass(/is-error/);
+  expect(errors).toEqual([]);
+});
+
+test('retries a truncated active-preset read instead of failing the load', async ({
+  page,
+}) => {
+  const fixture = smallSetlist(['Lead A', 'Lead B']);
+  const preset = readFileSync(
+    new URL('../public/fixtures/spec02_obj22_blob.bin', import.meta.url),
+  ).toString('base64');
+  await page.addInitScript(fakeWebUsb, {
+    fixture,
+    preset,
+    truncatePresetRead: 1,
+  });
+
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  await openDevTools(page);
+  await page.locator('#connect').click();
+  await expect(page.locator('.device-card .badge')).toHaveText(
+    /POD Go \(fake\)/,
+  );
+
+  // The first body read is cut short; the page re-reads from scratch.
+  await expect(page.locator('pre.log')).toContainText('Connect: active preset');
+  await expect(page.locator('pre.log')).toContainText('nouvelle tentative');
+  await expect(page.locator('#save-to-slot')).toBeEnabled();
 });
 
 /**
