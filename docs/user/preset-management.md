@@ -32,8 +32,12 @@
 - **Edit copy** builds an editable offline copy instead. The copy exports as
   `.pgp`; this build cannot write a preset body back to the pedal.
 - **Factory presets offline.** Only their names are bundled, not the tone
-  bodies. Clicking one offline offers **Import a .pgb…**, which opens the
-  import dialog; import a backup with **Factory presets** ticked and they become
+  bodies. Clicking one offline offers **Create User copy**, which puts an
+  editable default preset named after the factory slot in the first free User
+  slot. The factory right-click/⋯ menu's **Copy to…** can target a chosen User
+  slot instead. Both start from the default preset template, not the factory
+  tone. **Import a .pgb…** in the same notice opens the import dialog; import a
+  backup with **Factory presets** ticked to bring in the real factory bodies as
   editable User copies. With the pedal connected, open the factory preset and
   use **Edit copy**.
 - **Assign a controller to a parameter** (Snapshots, EXP 1/2, or a footswitch).

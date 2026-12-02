@@ -253,8 +253,10 @@ const HISTORY_LIMIT = 50;
 interface Notice {
   kind: 'error' | 'info';
   text: string;
-  /** Optional inline action, e.g. opening the import dialog. */
+  /** Optional inline action, e.g. creating a User copy. */
   action?: { label: string; run: () => void };
+  /** Optional second inline action, e.g. opening the import dialog. */
+  secondaryAction?: { label: string; run: () => void };
 }
 
 /** 128 User entries with one seeded preset and empty names elsewhere. */
@@ -2554,6 +2556,64 @@ export default function App() {
   }
 
   /**
+   * Create an editable User copy of a factory preset slot.
+   *
+   * Factory bodies are not bundled, so the copy starts from the documented
+   * default preset and is named after the factory slot. It is an offline draft
+   * that can be edited and exported, not a copy of the factory body.
+   */
+  async function startFactoryCopy(
+    kind: SetlistKind,
+    slot: number,
+    targetSlot?: number,
+  ): Promise<void> {
+    const target = targetSlot ?? firstEmptyUserSlot();
+    const targetKey = localKey(1, target);
+    // A slot that already holds an offline copy or a dirty draft would be
+    // silently replaced by a fresh preset, losing the work. Confirm first.
+    const wouldOverwrite =
+      localDocs[targetKey] !== undefined ||
+      dirtySlots[targetKey] === true ||
+      (workingSlot?.setlist === 1 &&
+        workingSlot.slot === target &&
+        workingDoc !== null);
+    if (wouldOverwrite && !window.confirm(
+      `Copy factory ${slotLabel(slot)} to User ${slotLabel(target)}? This ` +
+        'replaces the existing preset or unsaved draft in that slot.',
+    )) {
+      return;
+    }
+    if (!(await confirmDiscardPedalDrafts())) {
+      return;
+    }
+    const sourceName = slotName(kind, slot);
+    const name = sourceName || DEFAULT_PRESET_NAME;
+    const preset = createDefaultPreset(name);
+    preset.setlist = 1;
+    preset.slot = target;
+    setLocalDocs((current) => ({
+      ...current,
+      [targetKey]: preset,
+    }));
+    updateSetlistName(1, target, name);
+    await openLocalPreset(1, target, preset, {
+      fresh: true,
+      draftsConfirmed: true,
+    });
+    setSaveNotice({
+      kind: 'info',
+      text:
+        `Created an editable User copy of factory ${slotLabel(slot)} ` +
+        `“${name}” at User ${slotLabel(target)}. Factory bodies are not ` +
+        'bundled, so it starts from the default preset template.',
+    });
+    appendLog(
+      `Factory copy: "${name}" (Factory ${slotLabel(slot)}) → User ` +
+        `${slotLabel(target)} using the default preset template.`,
+    );
+  }
+
+  /**
    * Open a slot.
    *
    * With a pedal connected the click always recalls the slot on the pedal and
@@ -2578,9 +2638,16 @@ export default function App() {
     setSaveNotice({
       kind: 'info',
       text:
-        'Factory preset bodies are not bundled. Import a .pgb backup to edit ' +
-        'factory presets offline, or connect the pedal to read this preset.',
+        'Factory preset bodies are not bundled. Create an editable User copy ' +
+        'from the default preset, import a .pgb backup, or connect the pedal ' +
+        'to read this preset.',
       action: {
+        label: 'Create User copy',
+        run: () => {
+          void startFactoryCopy(kind, entry.slot);
+        },
+      },
+      secondaryAction: {
         label: 'Import a .pgb…',
         run: () => {
           setSaveNotice(null);
@@ -4817,6 +4884,12 @@ export default function App() {
       return;
     }
 
+    // Factory slot offline: there is no body to clone. Seed an editable User
+    // copy from the default preset instead.
+    if (kind === 0 && !preset && !connected) {
+      await startFactoryCopy(kind, slot, target);
+      return;
+    }
 
     // Offline document: clone locally, no pedal needed.
     if (preset) {
@@ -5195,7 +5268,11 @@ export default function App() {
       {
         id: 'menu-copy-to',
         label: 'Copy to…',
-        hint: connected ? 'Another User slot' : 'Open it first',
+        hint: connected
+          ? 'Another User slot'
+          : kind === 0
+            ? 'Create an editable User copy'
+            : 'Open it first',
         disabled: empty,
         onSelect: () => void copyToSlot(kind, slot),
       },
@@ -6581,6 +6658,19 @@ export default function App() {
                 onClick={saveNotice.action.run}
               >
                 {saveNotice.action.label}
+              </button>
+            </>
+          )}
+          {saveNotice.secondaryAction && (
+            <>
+              {' '}
+              <button
+                id="notice-action-secondary"
+                type="button"
+                className="notice-action"
+                onClick={saveNotice.secondaryAction.run}
+              >
+                {saveNotice.secondaryAction.label}
               </button>
             </>
           )}
