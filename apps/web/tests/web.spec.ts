@@ -79,87 +79,172 @@ test('loads factory names and a default User preset offline', async ({
   expect(errors).toEqual([]);
 });
 
-test('offers a User copy and a .pgb import when a factory preset is opened offline', async ({
-  page,
-}) => {
+test('opens a bundled factory preset offline', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
 
-  // Factory bodies are not bundled, so opening one offline explains why and
-  // offers the offline paths: seed an editable User copy, or import a .pgb and
-  // edit its factory presets.
+  // The factory bodies are bundled, so 01A opens with its real chain instead
+  // of a default template.
   await page.getByRole('tab', { name: /^Factory/ }).click();
-  await page.locator('.preset-item[data-setlist="0"]').first().click();
-  const notice = page.locator('#save-notice');
-  await expect(notice).toContainText('Factory preset bodies are not bundled');
-  const copy = page.locator('#notice-action');
-  await expect(copy).toHaveText('Create User copy');
-  const importAction = page.locator('#notice-action-secondary');
-  await expect(importAction).toHaveText('Import a .pgb…');
+  await page
+    .locator('.preset-item[data-setlist="0"][data-slot="0"]')
+    .click();
 
-  await importAction.click();
-  await expect(page.locator('#import-dialog-title')).toBeVisible();
-  await expect(page.locator('#import-file')).toBeAttached();
-  await expect(notice).toHaveCount(0);
+  await expect(page.locator('.preset-title-name')).toHaveText('US Deluxe Nrm');
+  await expect(page.locator('.preset-title .preset-slot')).toHaveText('01A');
+  await expect(page.locator('#save-notice')).toContainText(
+    'Opened factory 01A',
+  );
+  const labels = page.locator('.block-tile .block-label');
+  await expect(labels).toHaveCount(10);
+  await expect(labels.nth(5)).toHaveText('US Deluxe Nrm');
+  await expect(labels.nth(4)).toHaveText('Minotaur');
+  await expect(labels.nth(6)).toHaveText("'63 Spring");
+
+  // Another slot loads its own tone.
+  await page
+    .locator('.preset-item[data-setlist="0"][data-slot="44"]')
+    .click();
+  await expect(page.locator('.preset-title-name')).toHaveText('BAS:Agua 51');
 });
 
-test('creates an editable User copy from a factory preset offline', async ({
+test('keeps empty factory slots empty offline', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+
+  // Slot 30D has no preset on the pedal; opening it offers only a .pgb import.
+  await page.getByRole('tab', { name: /^Factory/ }).click();
+  await page
+    .locator('.preset-item[data-setlist="0"][data-slot="119"]')
+    .click();
+  const notice = page.locator('#save-notice');
+  await expect(notice).toContainText('Factory 30D is empty');
+  await expect(notice.locator('#notice-action')).toHaveCount(0);
+  const importAction = page.locator('#notice-action-secondary');
+  await expect(importAction).toHaveText('Import a .pgb…');
+  await importAction.click();
+  await expect(page.locator('#import-dialog-title')).toBeVisible();
+});
+
+test('creates an editable User copy of a factory preset offline', async ({
   page,
 }) => {
   await page.goto('/');
   await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
 
-  // Factory bodies are not bundled, so the copy is seeded from the default
-  // preset template and named after the factory slot.
+  // Opening 01A, then copying it from the title's ⋯ menu, asks for the User
+  // slot and clones the bundled factory body there.
   await page.getByRole('tab', { name: /^Factory/ }).click();
-  await page.locator('.preset-item[data-setlist="0"]').first().click();
-  const notice = page.locator('#save-notice');
-  const copy = page.locator('#notice-action');
-  await expect(copy).toHaveText('Create User copy');
-
-  await copy.click();
+  await page
+    .locator('.preset-item[data-setlist="0"]')
+    .first()
+    .click();
+  await page.locator('#preset-more').click();
+  // The title menu asks for the target slot; 01B is free, so nothing is
+  // replaced.
+  page.once('dialog', (dialog) => void dialog.accept('01B'));
+  await page.locator('.context-menu #menu-copy-to').click();
 
   // The copy opens as an editable User draft in the first free slot (01B,
   // because 01A is the seeded default preset).
   await expect(page.locator('.preset-title-name')).toHaveText('US Deluxe Nrm');
   await expect(page.locator('.preset-title .preset-slot')).toHaveText('01B');
+  const notice = page.locator('#save-notice');
   await expect(notice).toContainText(
     'Created an editable User copy of factory 01A',
   );
-  await expect(notice).toContainText('default preset template');
+  await expect(notice).toContainText('with the factory tone');
   await expect(
     page.locator('.preset-item[data-setlist="1"][data-slot="1"]'),
   ).toContainText('US Deluxe Nrm');
   await expect(page.locator('.readonly-chip')).toHaveText('offline');
 });
 
-test('copies a factory preset to a chosen User slot offline', async ({
+test('copies a factory preset from the librarian to the first free User slot', async ({
   page,
 }) => {
   await page.goto('/');
   await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
 
-  // Offline factory "Copy to…" asks for a User slot and seeds the editable
-  // copy there instead of requiring a pedal body.
+  // Offline factory "Copy to…" clones the bundled body into the first free
+  // User slot (01B); the menu already names its source, so no prompt.
   await page.getByRole('tab', { name: /^Factory/ }).click();
   await page
     .locator('.preset-item[data-setlist="0"]')
     .first()
     .click({ button: 'right' });
-  const copyTo = page.locator('#menu-copy-to');
+  const copyTo = page.locator('.context-menu #menu-copy-to');
   await expect(copyTo).toHaveAttribute(
     'title',
     'Create an editable User copy',
   );
-
-  page.once('dialog', (dialog) => void dialog.accept('05A'));
   await copyTo.click();
 
   await expect(page.locator('.preset-title-name')).toHaveText('US Deluxe Nrm');
+  await expect(page.locator('.preset-title .preset-slot')).toHaveText('01B');
+  await expect(
+    page.locator('.preset-item[data-setlist="1"][data-slot="1"]'),
+  ).toContainText('US Deluxe Nrm');
+});
+
+test('asks before a factory copy replaces an existing User slot', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+
+  // Copy into 01B, open factory 01A again, then copy over 01B: the replace
+  // confirmation must guard the existing User copy.
+  await page.getByRole('tab', { name: /^Factory/ }).click();
+  const rows = page.locator('.preset-item[data-setlist="0"]');
+  await rows.first().click();
+  page.once('dialog', (dialog) => void dialog.accept('01B'));
+  await page.locator('#preset-more').click();
+  await page.locator('.context-menu #menu-copy-to').click();
+  await expect(page.locator('.preset-title .preset-slot')).toHaveText('01B');
+
+  // The copy switched the library to its User slot; back to Factory.
+  await page.getByRole('tab', { name: /^Factory/ }).click();
+  await rows.first().click();
+  const dialogs: string[] = [];
+  page.on('dialog', (dialog) => {
+    dialogs.push(dialog.message());
+    void dialog.accept(
+      dialog.message().includes('which User slot') ? '01B' : 'OK',
+    );
+  });
+  await page.locator('#preset-more').click();
+  await page.locator('.context-menu #menu-copy-to').click();
+
+  await expect(page.locator('.preset-title .preset-slot')).toHaveText('01B');
+  expect(dialogs[0]).toContain('to which User slot?');
+  expect(dialogs[1]).toContain('Copy factory 01A to User 01B?');
+  page.removeAllListeners('dialog');
+});
+
+test('keeps the factory tone when copying to a chosen User slot', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+
+  // 12A copies its own tone (not 01A's) into the chosen slot.
+  await page.getByRole('tab', { name: /^Factory/ }).click();
+  await page
+    .locator('.preset-item[data-setlist="0"][data-slot="44"]')
+    .click();
+  await page.locator('#preset-more').click();
+  page.once('dialog', (dialog) => void dialog.accept('05A'));
+  await page.locator('.context-menu #menu-copy-to').click();
+
+  await expect(page.locator('.preset-title-name')).toHaveText('BAS:Agua 51');
   await expect(page.locator('.preset-title .preset-slot')).toHaveText('05A');
   await expect(
     page.locator('.preset-item[data-setlist="1"][data-slot="16"]'),
-  ).toContainText('US Deluxe Nrm');
+  ).toContainText('BAS:Agua 51');
+  await expect(page.locator('#save-notice')).toContainText(
+    'with the factory tone',
+  );
 });
 
 test('opens system info from the WASM badge and copies it', async ({

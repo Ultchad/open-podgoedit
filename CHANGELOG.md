@@ -9,12 +9,14 @@ semantic versioning once it reaches 1.0.
 - **System info from the WASM badge.** Clicking the **WASM ready** badge opens
   Developer tools → **System info**, showing app/WASM versions, WASM linear
   memory, browser and transport details, plus **Copy info** for bug reports.
-- **Factory presets can become editable User copies offline.** Factory preset
-  bodies are not bundled, so clicking one offline now offers **Create User
-  copy**, which seeds a default preset named after the factory slot in the
-  first free User slot. **Import a .pgb…** remains available in the same notice
-  for bringing in a backup's factory presets, and the factory **Copy to…** menu
-  action can target a chosen User slot instead of the first free one.
+- **Factory presets open offline with their real tone.** The fw 2.50 factory
+  bodies are now bundled (about 50 kB), so every factory slot opens offline
+  with its actual chain and parameters, e.g. `01A US Deluxe Nrm` or
+  `12A BAS:Agua 51`. Empty factory slots (30D–32C) stay empty and offer only
+  **Import a .pgb…**. Factory edits stay in the open preset and export as
+  `.pgp`; **Copy to…** clones the bundled tone into a User slot (the title's ⋯
+  menu asks for the slot, the librarian uses the first free one), confirming
+  before it replaces an existing User preset. `32D New Preset` ships too.
 - **Preset menu trimmed; backup export moved.** The preset right-click/⋯ menu
   now offers a single **Export .pgp** item. The **Backup (.pgb)** rebuild of the
   imported backup (previously a toolbar button and menu item) is now a scope in
