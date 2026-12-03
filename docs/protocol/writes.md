@@ -49,7 +49,11 @@ This page documents the writes this build performs:
   `body[0][22][0][20][5]` (`@input` in the vendor JSON), which is where the
   editor reads the selector's initial value. Hardware confirmed the mapping on
   2026-12-01: `1 = Guitar`, `2 = Wireless`, `3 = Guitar + Wireless`,
-  `4 = USB 3/4`. ITM: capture-backed, not hardware-validated for every label.
+  `4 = USB 3/4`, and on 2026-12-03 that the selector opens on the body's stored
+  value instead of a hardcoded default. The output stage's Pan is displayed as
+  the pedal's `Left 100 … Center … Right 100` scale while the wire value stays
+  `0..1` (`0.5` centre); the conversion is host-side only and was also confirmed
+  on 2026-12-03. Op 78 click-to-focus is still awaiting a hardware retest.
 - **Full backup and restore (`.pgbak` + operation 5)** — read both setlists
   and every non-empty slot into a self-checking container, then stream the raw
   bodies back. The restore frame layout comes from
@@ -68,7 +72,8 @@ not independently reproduced).
 | Operation | Status | Notes |
 |---|---|---|
 | `set_param` (30), continuous effect parameter | Implemented, gated | Edits the active preset in RAM |
-| `set_param` on input/output/looper | Not implemented | Same op, but the raw chain index and parameter order are not verified for these stages |
+| `set_param` on input/output | Implemented, gated | Op 30 on raw block `0` (input) and the last raw index (output); capture-backed (2026-11-30), not hardware-validated |
+| `set_param` on the looper | Not implemented | Same op, but the looper's raw index and parameter order are not verified |
 | `set_model` / model swap (40) | Implemented, gated | Adds or replaces the model in one slot; layout from the reference capture, **not hardware-validated** |
 | `save_preset` (71) | Implemented, gated | Stores the active preset (current sound) under a User slot; captured from the editor |
 | `recall_preset` (20) | Implemented, gated | Loads a stored slot into the edit buffer, like turning the pedal's knob; answered by status **1** |

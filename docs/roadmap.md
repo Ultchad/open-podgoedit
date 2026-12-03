@@ -1,6 +1,6 @@
 # Roadmap
 
-Status date: 2026-11-27.
+Status date: 2026-12-03.
 Companion documents: [requirements](architecture/requirements.md),
 [testing strategy](architecture/testing-strategy.md),
 [platform support matrix](architecture/platform-support-matrix.md),
@@ -161,7 +161,7 @@ Delivered:
 - Local page on `127.0.0.1:5173` that parses an `l6-helix` preset and a
   streamed setlist, loads the bundled fixtures, and accepts local files.
 - WASM host tests (`apps/web/wasm`) and a Node smoke test of the generated module.
-- Playwright browser suite (68 specs on Chromium, plus a separate spec against
+- Playwright browser suite (100+ specs on Chromium, plus a separate spec against
   the built bundle): both reports render, no external request, malformed input
   is rejected, a full User-setlist read through a fake WebUSB device
   (handshake, `OPEN_PRESETS`, `OPEN_STREAM`, 13 chunks, 128 entries), the
@@ -194,8 +194,9 @@ Delivered:
   keep manual reads and log a warning.
 - Snapshots: recall (op 88), rename (op 89), LED colour (op 98) and
   parameter→snapshot assignment (op 37) are live and marked dirty so **Save**
-  (op 71) persists them. Removing an op-37 assignment stays offline-only
-  because no capture exists for it.
+  (op 71) persists them. Removing a controller (op 36) and assigning a block's
+  bypass to a footswitch (op 56) are also live, capture-backed and awaiting
+  hardware validation; bypass removal stays offline-only.
 - Installable PWA: a custom service worker precaches the build with a
   content-hash id, and GitHub Pages publishes the same bundle on every push to
   `main`.
@@ -242,10 +243,20 @@ handshake, Factory and User setlist reads, active-preset reads and one
 controlled `set_param` write. The evidence and hashes are in the
 [platform support matrix](architecture/platform-support-matrix.md#5-hardware-evidence-log).
 
+Validated on hardware:
+
+- `set_param` (op 30) on an effect parameter, applied and read back
+  (2026-11-13).
+- Input-type labels and order (`1 Guitar` … `4 USB 3/4`, 2026-12-01) and the
+  selector opening on the preset body's stored `@input` value (2026-12-03).
+- The output stage's Pan shown on the pedal's `Left 100 … Center … Right 100`
+  scale, converting back to the same `0..1` wire value (2026-12-03).
+
 Still open:
 
 1. Write sessions for store/rename (op 71), recall (op 20), delete (op 28/78),
-   body copy (op 5), snapshots (ops 88/89/98/37) and backup/restore.
+   body copy (op 5), snapshots (ops 88/89/98/37), bypass assign and controller
+   remove (ops 56/36), block focus (op 78) and backup/restore.
 2. A live-sync run: change a parameter and recall a snapshot on the pedal while
    the page is open, and confirm the page follows.
 3. A first run of the Android and desktop transports against a real pedal.
@@ -289,8 +300,15 @@ with unsaved changes (`save` / `no` / cancel).
 - Copy/paste between User slots with an op-5 body write. **Done offline.**
 - Snapshots: recall (op 88), rename (op 89), LED colour (op 98) and
   parameter→snapshot assignment (op 37) are live and dirty so Save persists
-  them. Removing an op-37 assignment stays offline-only with a notice.
-  **Done offline.**
+  them. **Done offline.**
+- Controller assign/remove (op 37 / op 36) and bypass assign (op 56): live and
+  capture-backed, awaiting the first hardware pass. Bypass **removal** has no
+  captured command and stays offline-only with a notice.
+- Block focus (op 78) on click: live on a preset read from the pedal, with the
+  input and output stages exempt; awaiting a hardware retest.
+- Input/output stage parameters through op 30 (raw block `0` for the input and
+  the last raw index for the output): live and capture-backed, not yet
+  hardware-validated.
 - Move an effect (op 21): the encoder now matches both captured uploads byte
   for byte, but the menu stays **disabled** until a dedicated hardware test on
   a User slot backed up as `.pgb`.
@@ -342,7 +360,10 @@ pedal; the app states which transport is unavailable and why.
 - Authentication, licensing or copy-protection bypass.
 - Cloud sync, accounts or a marketplace.
 - Audio rendering or IR processing.
-- Redistribution of Line 6 binaries, firmware, resources or decompiled code.
+- Redistribution of Line 6 firmware, resources or decompiled code. The one
+  documented exception is the bundled read-only factory preset bodies
+  (`fixtures/factory_presets_fw250.pgb`), described in `NOTICE` and
+  [docs/reference/factory-presets.md](reference/factory-presets.md).
 
 ## Decision points
 
