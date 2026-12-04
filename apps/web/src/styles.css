@@ -2620,10 +2620,11 @@ dl.save-backup-info dd {
     justify-content: center;
   }
 
-  /* Phones: the WASM status shrinks to a colored dot; its label stays for screen readers. */
+  /* Phones: the WASM status shrinks to a circle as tall as the GitHub link; its label stays for screen readers. */
   .brand-title .badge {
-    width: 0.65rem;
-    height: 0.65rem;
+    width: 0.85rem;
+    height: 0.85rem;
+    min-height: 0;
     padding: 0;
     border-radius: 50%;
     background: currentColor;

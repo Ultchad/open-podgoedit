@@ -16,26 +16,33 @@ This page documents the writes this build performs:
 - **Snapshots (operations 88, 89, 98, 37)** — recall one of the four
   snapshots, rename it, set its LED colour and assign a parameter to the
   Snapshots controller. Captured from POD Go Edit on 2026-11-24, see §2.5c.
-- **Bypass assign (operation 56) and controller removal (operation 36) — new.**
+- **Bypass assign (operation 56), bypass removal (operation 57) and controller
+  removal (operation 36) — new.**
   `encode_bypass_assign` moves a block onto a footswitch/expression group
-  (`{98, 102}`) and `encode_controller_remove` undoes a parameter's controller
-  (`{98, 29, 26, 28}`), both reproduced from `podgo-assign-footswitch.pcapng`
-  (2026-11-30). Op 37 also gained `encode_param_controller`, so FS/EXP
-  controller numbers (`74: 1/2/3–8/11`) are expressible alongside Snapshots.
-  The three are unit-tested against the captured bodies but are **itm — not yet
+  (`{98, 102}`) and `encode_bypass_remove` clears it with the same body under a
+  distinct opcode, 57. Both are reproduced from captures:
+  `podgo-assign-footswitch.pcapng` (2026-11-30) for the assign and
+  `podgo-official-app-a1-p1.pcapng` (2026-12-04) for the removal.
+  `encode_controller_remove` undoes a parameter's controller
+  (`{98, 29, 26, 28}`), reproduced from the 2026-11-30 capture. Op 37 also
+  gained `encode_param_controller`, so FS/EXP controller numbers
+  (`74: 1/2/3–8/11`) are expressible alongside Snapshots. The four are
+  unit-tested against the captured bodies but are **itm — not yet
   hardware-validated** from this build. The captured sequence is: an optional
   **op-33 group query** (`{102: group}`) reads which blocks sit on a switch; the
   editor then sends **op 56** (`{98 block, 102 group}`) to assign, and the pedal
   confirms with an **op-31 notification** (`{98, 70: group, 79}`) — `70` matches
-  op 56's `102`, so op 56 is the actual assign write. **Op 36 is the one write
-  that uses command byte `0x0c`** instead of the usual `0x04`; every op-36 frame
-  in `podgo-assign-footswitch.pcapng` and `podgo-snapshots.pcapng` does. Sending
-  `0x04` was the 2026-12-01 failure (pedal acknowledged but kept the
-  controller), so the encoder now emits `0x0c` and is awaiting a hardware
-  retest. Bypass **removal** has no captured write in the available files
-  (op-31/33 are notifications, not commands), so live removal stays gated until
-  a hardware pass captures it. Live **assign** (op 56) and controller **remove**
-  (op 36) are enabled but flagged as unvalidated pending a pedal pass.
+  op 56's `102`, so op 56 is the actual assign write. Removing the assignment is
+  **not** op 56 with a "None" group: the official editor sends a separate
+  **op 57** (`{98 block, 102 group}`) with the group the block currently uses,
+  and the pedal confirms with an **op-33 notification** (`{98, 70: group}`).
+  **Op 36 is the one write that uses command byte `0x0c`** instead of the usual
+  `0x04`; every op-36 frame in `podgo-assign-footswitch.pcapng` and
+  `podgo-snapshots.pcapng` does. Sending `0x04` was the 2026-12-01 failure
+  (pedal acknowledged but kept the controller), so the encoder now emits `0x0c`
+  and is awaiting a hardware retest. Live **assign** (op 56), live **removal**
+  (op 57) and controller **remove** (op 36) are enabled but flagged as
+  unvalidated pending a pedal pass.
 - **Block focus (operation 78) and input/output parameters — new evidence.**
   `podgo-input-parameter.pcapng` and `podgo-output-parameter.pcapng`
   (2026-11-30) show the official editor sending **op 78 `{98: block}`** to
@@ -78,6 +85,8 @@ not independently reproduced).
 | `save_preset` (71) | Implemented, gated | Stores the active preset (current sound) under a User slot; captured from the editor |
 | `recall_preset` (20) | Implemented, gated | Loads a stored slot into the edit buffer, like turning the pedal's knob; answered by status **1** |
 | `set_bypass` (41) | Implemented, gated | `{98: raw block, 59: enabled}`, status **0**, echoed by op 49 |
+| Parameter controller assign (37) / remove (36) | Implemented, gated | `{98, 29, 26, 28, 74}` assigns a controller; op 36 removes it with command byte `0x0c`; capture-backed, **not hardware-validated** |
+| Bypass footswitch assign (56) / remove (57) | Implemented, gated | `{98: raw block, 102: group}`; removal is a distinct op 57 from `podgo-official-app-a1-p1.pcapng` (2026-12-04), confirmed by op 31/33 notifications; **not hardware-validated** |
 | `remove_effect` (28, then 78) | Implemented, gated | The official editor sends the pair a few seconds apart; the page chains them |
 | Whole-chain write (op 21) | Implemented, gated | Streams the complete `l6-helix` container; status **1**, **not hardware-validated** |
 | Preset move (chain reorder) | **Disabled in the UI** | The 2026-11-24 op-21 upload crashed the pedal; the encoder now matches the captured offset table, but nothing is sent until a dedicated validation |

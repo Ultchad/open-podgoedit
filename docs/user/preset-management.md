@@ -48,18 +48,19 @@
   parameter name opens a menu with **None · Snapshots · EXP 1 · EXP 2 ·
   FS 1–FS 6**; picking one (or **None** to remove it) edits the JSON document
   and can be exported as `.pgp`. Assigning a parameter controller never touches
-  the footswitch bypass map or the per-snapshot values. On a live preset only
-  **Snapshots** is assignable there (through the captured op-37 write); the EXP
-  and footswitch choices appear disabled because the pedal write has not been
-  captured yet, so set those in an offline copy and export a `.pgp`. The FS
-  numbers are inferred and not yet validated on hardware.
+  the footswitch bypass map or the per-snapshot values. On a live preset the
+  same menu writes to the pedal: op 37 assigns Snapshots/EXP/FS and op 36
+  removes the controller. Both are capture-backed but not yet
+  hardware-validated; the FS numbers are inferred from the captures.
 - **Assign an effect to a footswitch (bypass).** With a block selected, the
   **FS** chip in the inspector header opens **None · FS1–FS8 · EXP Toe**.
-  Choosing a switch edits the offline document (export as `.pgp`) so that
+  Offline, choosing a switch edits the document (export as `.pgp`) so that
   stomping it toggles the block; several blocks may share one switch (the
   manual's "Merge") and clearing one leaves the others. The footer chips
-  (`FS1 → Amp`) show the result. This is the bypass assignment, separate from a
-  parameter's controller; on a live preset it is read-only for now.
+  (`FS1 → Amp`) show the result. On a live preset, choosing a switch sends op 56
+  and **None** sends the distinct op 57 with the block's current group. Both are
+  capture-backed but not yet hardware-validated. This is the bypass assignment,
+  separate from a parameter's controller.
 - The chain view lets you enable/disable and reorder blocks where supported.
 - Parameter edits validate against the model definition's min/max.
 - Undo/redo is local to the tab and keeps the **last 50 edits** for the loaded
