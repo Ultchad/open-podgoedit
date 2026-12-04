@@ -1601,13 +1601,19 @@ export default function App() {
     label: string,
     setlist: SetlistKind,
     slot: number | null,
+    options?: { keepDirty?: boolean },
   ) {
     setStructure(result.structure);
     setPresetBlob(result.blob);
     setPresetSource(source);
     setWorkingDoc(null);
     setWorkingSlot(null);
-    setDirty(false);
+    // A live write (op 21 chain move, ops 28+78 removal) re-reads the preset to
+    // refresh the view. That read must not clear the "unsaved changes" flag:
+    // the change is on the pedal but not stored until the user presses Save.
+    if (!options?.keepDirty) {
+      setDirty(false);
+    }
     setPendingParams({});
     setPendingModels({});
     setSaveNotice(null);
@@ -1640,6 +1646,7 @@ export default function App() {
   async function loadActivePreset(
     connection: PodgoConnection,
     reason: string,
+    options?: { keepDirty?: boolean },
   ): Promise<{
     ok: boolean;
     location: { setlist: SetlistKind; slot: number } | null;
@@ -1661,7 +1668,14 @@ export default function App() {
       const slot = result.structure.preset.slot;
       const setlist: SetlistKind =
         result.structure.preset.setlist === 0 ? 0 : 1;
-      showPreset(result, 'active preset from pedal', 'Active preset', setlist, slot);
+      showPreset(
+        result,
+        'active preset from pedal',
+        'Active preset',
+        setlist,
+        slot,
+        options,
+      );
       const location = slot === null ? null : { setlist, slot };
       setActivePresetLoaded(true);
       setActivePresetAt(location);
@@ -3364,6 +3378,7 @@ export default function App() {
         let refresh = await loadActivePreset(
           connection,
           'Refreshing after the chain move…',
+          { keepDirty: true },
         );
         if (!refresh.ok) {
           await new Promise<void>((resolve) => {
@@ -3372,6 +3387,7 @@ export default function App() {
           refresh = await loadActivePreset(
             connection,
             'Retrying the refresh after the chain move…',
+            { keepDirty: true },
           );
         }
         if (!refresh.ok) {
@@ -3435,6 +3451,7 @@ export default function App() {
         await loadActivePreset(
           connection,
           'Refreshing after removing the effect…',
+          { keepDirty: true },
         );
         setSaveNotice({
           kind: 'info',
