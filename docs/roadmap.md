@@ -194,9 +194,9 @@ Delivered:
   keep manual reads and log a warning.
 - Snapshots: recall (op 88), rename (op 89), LED colour (op 98) and
   parameter→snapshot assignment (op 37) are live and marked dirty so **Save**
-  (op 71) persists them. Removing a controller (op 36) and assigning a block's
-  bypass to a footswitch (op 56) are also live, capture-backed and awaiting
-  hardware validation; bypass removal stays offline-only.
+  (op 71) persists them. Removing a controller (op 36), assigning a block's
+  bypass to a footswitch (op 56) and removing that assignment (op 57) are also
+  live, capture-backed and awaiting hardware validation.
 - Installable PWA: a custom service worker precaches the build with a
   content-hash id, and GitHub Pages publishes the same bundle on every push to
   `main`.
@@ -255,8 +255,8 @@ Validated on hardware:
 Still open:
 
 1. Write sessions for store/rename (op 71), recall (op 20), delete (op 28/78),
-   body copy (op 5), snapshots (ops 88/89/98/37), bypass assign and controller
-   remove (ops 56/36), block focus (op 78) and backup/restore.
+   body copy (op 5), snapshots (ops 88/89/98/37), bypass assign/remove and
+   controller remove (ops 56/57/36), block focus (op 78) and backup/restore.
 2. A live-sync run: change a parameter and recall a snapshot on the pedal while
    the page is open, and confirm the page follows.
 3. A first run of the Android and desktop transports against a real pedal.
@@ -301,9 +301,10 @@ with unsaved changes (`save` / `no` / cancel).
 - Snapshots: recall (op 88), rename (op 89), LED colour (op 98) and
   parameter→snapshot assignment (op 37) are live and dirty so Save persists
   them. **Done offline.**
-- Controller assign/remove (op 37 / op 36) and bypass assign (op 56): live and
-  capture-backed, awaiting the first hardware pass. Bypass **removal** has no
-  captured command and stays offline-only with a notice.
+- Controller assign/remove (op 37 / op 36) and bypass assign/remove
+  (op 56 / op 57): live and capture-backed, awaiting the first hardware pass.
+  Removal is a distinct op 57, captured from the official editor on
+  2026-12-04.
 - Block focus (op 78) on click: live on a preset read from the pedal, with the
   input and output stages exempt; awaiting a hardware retest.
 - Input/output stage parameters through op 30 (raw block `0` for the input and

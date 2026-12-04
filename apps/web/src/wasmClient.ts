@@ -151,6 +151,7 @@ export {
   BlockFocusFlow,
   BypassAssignFlow,
   BypassFlow,
+  BypassRemoveFlow,
   ChainWriteFlow,
   ControllerAssignFlow,
   ControllerRemoveFlow,

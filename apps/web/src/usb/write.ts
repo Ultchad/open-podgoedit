@@ -13,6 +13,7 @@ import {
   BlockFocusFlow,
   BypassAssignFlow,
   BypassFlow,
+  BypassRemoveFlow,
   ChainWriteFlow,
   ControllerAssignFlow,
   ControllerRemoveFlow,
@@ -596,6 +597,31 @@ export async function writeBypassAssign(
         (transactionCounter += 1),
       ),
     'Affectation du footswitch',
+    onProgress,
+  );
+}
+
+/**
+ * Remove a block's bypass-footswitch assignment (operation 57).
+ *
+ * `group` is the 0-based group the block is currently assigned to. Captured
+ * from POD Go Edit on 2026-12-04; the pedal confirms with an op-33
+ * notification. **Not yet hardware-validated** from this build.
+ */
+export async function writeBypassRemove(
+  device: PodgoConnection,
+  request: BypassAssignRequest,
+  onProgress?: (message: string) => void,
+): Promise<WriteResult> {
+  return driveWriteFlow(
+    device,
+    () =>
+      new BypassRemoveFlow(
+        request.block,
+        request.group,
+        (transactionCounter += 1),
+      ),
+    'Retrait du footswitch',
     onProgress,
   );
 }

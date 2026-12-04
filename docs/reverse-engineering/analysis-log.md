@@ -635,3 +635,32 @@ output is invented; unavailable tools are recorded as limitations.
 - **Next:** add op 56/36 protocol encoders and wasm flows for live bypass
   assign and controller removal, capture-backed and hardware-validated, then
   enable live assignment; keep the 0.5.0 milestone.
+
+## 2026-12-04 — captures: bypass removal is op 57; op-21 replayed twice
+
+- **Tool:** `tools/podgo-capture.py` for notifications, plus ad-hoc write-frame
+  decoders (command byte at payload offset 11, MessagePack body at offset 24)
+- **Input:** `reverse/exports/podgo-official-app-a1-p1.pcapng` (official editor),
+  `reverse/exports/podgo-webui-a2-p1.pcapng` and
+  `reverse/exports/podgo-webui-a3-p1.pcapng` (this build)
+- **Result:**
+  - **A.1 (official):** two assign/remove cycles. Assign is **op 56**
+    `{98: block, 102: group}` confirmed by **op-31** `{98, 70: group, 79: true}`;
+    removal is a **distinct op 57** with the same `{98, 102}` body, confirmed by
+    **op-33** `{98, 70: group}`. Removal is not op 56 with a "None" group.
+  - **A.2 (Web UI):** op 78 ×3, op 37 EXP 1 (`74: 1`), op 36 with command byte
+    `0x0c`, op 40 `{98, 100: {23: false, 25: 157, 26: -1}}`, op 41, op 28 → 78,
+    op 71 `{107: 1, 108: 37, 109: "Test2"}`. **No op 56**: the assign step was
+    not performed, so the Web UI assign still needs its own capture.
+  - **A.3 (Web UI):** two complete op-21 chain uploads (27 s and 53 s), no
+    notifications, then op 30 and op 71. The pedal did not crash and later
+    reads worked.
+- **Interpretation:** the bypass encoder pair is now complete: `OP_BYPASS_ASSIGN`
+  = 56 and `OP_BYPASS_REMOVE` = 57. Op 36's `0x0c` command byte is confirmed by
+  our own frames as well as the earlier captures. Op 21 is safe to send but its
+  resulting order/bypass/snapshot state still needs the visual test before Move
+  is unlocked.
+- **Confidence:** `C` for the op-57 body and notification pairing (capture);
+  `U` for every one of these writes' behaviour on hardware from this build.
+- **Next:** hardware pass for ops 36/37/40/41/28/78/71/56/57 and op 21; capture
+  the official editor's op 40 and the Web UI's op 56.

@@ -49,6 +49,7 @@ import {
   setSnapshotLedColor as setSnapshotLedColorOnPedal,
   writeBypass,
   writeBypassAssign,
+  writeBypassRemove,
   writeChain,
   writeInputType,
   writeModel,
@@ -4313,10 +4314,11 @@ export default function App() {
    * Assign a block's bypass (on/off) to a footswitch, or remove it.
    *
    * The manual's "Bypass/Control > Bypass > Switch" setting, stored as the
-   * block's `tone.footswitch` entry. Offline authoring only: selecting a block
-   * and a switch edits the JSON document, exportable as `.pgp`. Multiple
-   * blocks may share a switch (manual "Merge"), so other blocks keep their
-   * entries. No wire command is sent.
+   * block's `tone.footswitch` entry. On a connected preset this is a live write:
+   * op 56 assigns, op 57 removes (captured 2026-12-04, not yet hardware-
+   * validated). Offline it edits the JSON document, exportable as `.pgp`.
+   * Multiple blocks may share a switch (manual "Merge"), so other blocks keep
+   * their entries.
    */
   function setBypassSwitch(block: number, group: number | null): void {
     if (!structure) {
@@ -4328,17 +4330,60 @@ export default function App() {
     }
     const model = modelById(entry.modelId);
 
-    // Connected pedal: op 56 moves the block onto a switch group (assign only;
-    // removal has no captured write yet). The group maps directly to op 56's
-    // key `102`. Itm: capture-backed (2026-11-30), not yet hardware-validated.
+    // Connected pedal: op 56 assigns the block to a switch group and op 57
+    // removes it. Removal is a distinct command, captured from POD Go Edit on
+    // 2026-12-04; it needs the group the block is currently on.
     const connection = connectionRef.current;
     if (
       !workingDoc &&
       connected &&
       activePresetLoaded &&
-      connection &&
-      group !== null
+      connection
     ) {
+      if (group === null) {
+        const current = structure.footswitches.find(
+          (item) => item.block === block + 1,
+        );
+        if (!current) {
+          setSaveNotice({
+            kind: 'info',
+            text: `Block ${block + 1} is not assigned to a footswitch.`,
+          });
+          return;
+        }
+        pushHistory('the footswitch removal');
+        setStructure((currentStructure) =>
+          currentStructure
+            ? {
+                ...currentStructure,
+                footswitches: currentStructure.footswitches.filter(
+                  (item) => item.block !== block + 1,
+                ),
+              }
+            : currentStructure,
+        );
+        setDirty(true);
+        setSaveNotice(null);
+        queueLiveWrite(
+          `bypass:${block + 1}:remove`,
+          `block ${block + 1} no longer toggles with ${footswitchSwitchLabel(
+            current.group,
+          )}`,
+          () =>
+            writeBypassRemove(
+              connection,
+              { block: block + 1, group: current.group },
+              reportProgress,
+            ),
+        );
+        appendLog(
+          `Live: block ${block + 1} no longer toggles with ${footswitchSwitchLabel(
+            current.group,
+          )} (operation 57); press Save to store it.`,
+        );
+        return;
+      }
+
       pushHistory('the footswitch assignment');
       setStructure((currentStructure) => {
         if (!currentStructure) {
@@ -4385,9 +4430,8 @@ export default function App() {
       setSaveNotice({
         kind: 'info',
         text:
-          group === null
-            ? 'Removing a bypass footswitch has no captured write yet. Open an offline copy (or Export .pgp) to change it.'
-            : 'Assigning a block to a footswitch is offline only here. Use an offline copy and export a .pgp.',
+          'Assigning a block to a footswitch is offline only here. Use an ' +
+          'offline copy and export a .pgp.',
       });
       return;
     }

@@ -491,6 +491,17 @@ pub const SNAPSHOT_CONTROLLER_WIRE: u64 = 11;
 /// `0..7` are FS1..FS8 and group `8` is the expression-pedal toe switch.
 pub const OP_BYPASS_ASSIGN: u64 = 56;
 
+/// Remove a block's bypass-footswitch assignment (operation 57).
+///
+/// Captured in `podgo-official-app-a1-p1.pcapng` (2026-12-04) as
+/// `{102: txn, 100: 57, 101: {98: block, 102: group}}`, sent after the op-56
+/// assign it undoes. Key `98` is the **raw** chain block and key `102` the
+/// group it is currently assigned to (`0..7` = FS1..FS8, `8` = EXP toe). The
+/// pedal confirms with an op-33 `{98, 70}` notification.
+///
+/// This is a distinct command: removal is **not** op 56 with a special group.
+pub const OP_BYPASS_REMOVE: u64 = 57;
+
 /// Remove a parameter controller assignment (operation 36).
 ///
 /// Captured in `podgo-assign-footswitch.pcapng` (2026-11-30) as
@@ -742,6 +753,41 @@ pub fn encode_bypass_assign(
     }
     encode_snapshot_body(
         OP_BYPASS_ASSIGN,
+        vec![
+            (Value::uint(98), Value::uint(u64::from(block))),
+            (Value::uint(102), Value::uint(u64::from(group))),
+        ],
+        transaction,
+        seq,
+        cursor,
+    )
+}
+
+/// Build a bypass-footswitch removal frame (operation 57).
+///
+/// Clears `block`'s bypass assignment to `group`. Body:
+/// `{102: txn, 100: 57, 101: {98: block, 102: group}}`, using the normal
+/// command byte `0x04`. Captured from POD Go Edit on 2026-12-04; the captured
+/// sequence was op 56 assign, op 31 notification, op 57 remove, op 33
+/// notification.
+///
+/// # Errors
+///
+/// Returns an error when the group is above 8 (EXP toe).
+pub fn encode_bypass_remove(
+    block: u32,
+    group: u32,
+    transaction: u64,
+    seq: u8,
+    cursor: u32,
+) -> Result<Vec<u8>, ProtocolError> {
+    if group > 8 {
+        return Err(ProtocolError::InvalidFrame(
+            "bypass switch group is above 8 (EXP toe)",
+        ));
+    }
+    encode_snapshot_body(
+        OP_BYPASS_REMOVE,
         vec![
             (Value::uint(98), Value::uint(u64::from(block))),
             (Value::uint(102), Value::uint(u64::from(group))),
@@ -1446,6 +1492,14 @@ mod tests {
         let toe = encode_bypass_assign(2, 8, 1016, 0x5e, 0x2d46).unwrap();
         assert_eq!(body_hex(&toe), "83 66 cd 03 f8 64 38 65 82 62 02 66 08");
 
+        // op 57: tx 1016, block 6 -> group 0 (FS1) removal, from
+        // `podgo-official-app-a1-p1.pcapng` (2026-12-04).
+        let unassign = encode_bypass_remove(6, 0, 1016, 0x5e, 0x2d46).unwrap();
+        assert_eq!(
+            body_hex(&unassign),
+            "83 66 cd 03 f8 64 39 65 82 62 06 66 00"
+        );
+
         // op 36: tx 1025, block 2, param 0 removal.
         let remove = encode_controller_remove(2, 0, 1025, 0x5e, 0x2d46).unwrap();
         assert_eq!(
@@ -1467,6 +1521,7 @@ mod tests {
         );
 
         assert!(encode_bypass_assign(2, 9, 1, 5, 0).is_err());
+        assert!(encode_bypass_remove(2, 9, 1, 5, 0).is_err());
     }
 
     #[test]

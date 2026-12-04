@@ -91,7 +91,7 @@ interface Props {
   canAssignController: boolean;
   /** 0-based switch group that toggles this block's bypass, when assigned. */
   footswitchGroup?: number;
-  /** Assign/remove this block's bypass footswitch (offline draft). */
+  /** Assign/remove this block's bypass footswitch (op 56/57 live or offline). */
   onSetBypassSwitch?: (group: number | null) => void;
   /** Bypass or enable this block in the active snapshot. */
   onSetBlockEnabled?: (enabled: boolean) => void;

@@ -598,15 +598,15 @@ function fakeWebUsb({
       __podgoChain?: number;
       __podgoSnapshots?: Array<LooseCommand>;
     };
-    // Snapshot, bypass-assign and controller-remove commands (op 88/89/98/37,
-    // op 56, op 36) answer status 0 and are recorded for the assertions. They
-    // are decoded on their own because their inner keys (92, 66, 74, 29, 102)
-    // are not the ones the generic reader follows.
+    // Snapshot, bypass-assign/remove and controller-remove commands (op
+    // 88/89/98/37, op 56/57, op 36) answer status 0 and are recorded for the
+    // assertions. They are decoded on their own because their inner keys
+    // (92, 66, 74, 29, 102) are not the ones the generic reader follows.
     const loose = looseCommand(request);
     if (
       loose &&
       loose.op !== null &&
-      [37, 36, 56, 88, 89, 98].includes(loose.op)
+      [37, 36, 56, 57, 88, 89, 98].includes(loose.op)
     ) {
       (store.__podgoSnapshots ??= []).push(loose);
       return framedWriteAck(request, statusBody(loose.tx ?? 0));
@@ -4041,7 +4041,7 @@ test('assigns and removes an FS controller on a connected preset (op 37/36)', as
   expect(records[1].fields[28]).toBe(0);
 });
 
-test('assigns a bypass footswitch on a connected preset (op 56)', async ({
+test('assigns and removes a bypass footswitch on a connected preset (op 56/57)', async ({
   page,
 }) => {
   const fixture = smallSetlist(['Lead A', 'Lead B']);
@@ -4091,6 +4091,32 @@ test('assigns a bypass footswitch on a connected preset (op 56)', async ({
   // Raw chain index is one-based; block index 2 -> raw 3. Group 0 = FS1.
   expect(records[0].fields[98]).toBe(3);
   expect(records[0].fields[102]).toBe(0);
+
+  // Remove the assignment: operation 57, with the group it currently uses.
+  await bypass.click();
+  await page.locator('#bypass-none-2').click();
+  await expect(bypass).toHaveText('FS');
+  await expect(page.locator('.report.log')).toContainText(
+    'no longer toggles with FS1 (operation 57)',
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __podgoSnapshots?: LooseCommand[] })
+            .__podgoSnapshots?.length ?? 0,
+      ),
+    )
+    .toBe(2);
+  const afterRemove = await page.evaluate(
+    () =>
+      (window as unknown as { __podgoSnapshots?: LooseCommand[] })
+        .__podgoSnapshots ?? [],
+  );
+  expect(afterRemove[1].op).toBe(57);
+  expect(afterRemove[1].command).toBe(0x04);
+  expect(afterRemove[1].fields[98]).toBe(3);
+  expect(afterRemove[1].fields[102]).toBe(0);
 });
 
 test('clicking an effect always sends op 78 on a live preset', async ({
