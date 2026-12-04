@@ -2524,7 +2524,6 @@ test('removes an effect with operations 28 and 78 from the block menu', async ({
   await expect(page.locator('#block-menu-remove')).toContainText(
     'Remove Tube Drive',
   );
-  page.once('dialog', (dialog) => void dialog.accept());
   await page.locator('#block-menu-remove').click();
 
   await expect(page.locator('.report.log')).toContainText(
@@ -2560,6 +2559,27 @@ test('removes an effect with operations 28 and 78 from the block menu', async ({
   const cursor = (frame: Uint8Array) =>
     frame[12] | (frame[13] << 8) | (frame[14] << 16) | (frame[15] << 24);
   expect(cursor(secondFrame) >>> 0).toBe((cursor(firstFrame) + 17) >>> 0);
+
+  // Regression: the re-read after the removal used to clear the dirty flag, so
+  // Save answered "No changes to save" even though the effect was gone from
+  // the pedal. It must now offer to store the removal (op 71).
+  let dialogMessage = '';
+  page.once('dialog', (dialog) => {
+    dialogMessage = dialog.message();
+    void dialog.accept();
+  });
+  await page.locator('#save-preset').click();
+  await expect(page.locator('.report.log')).toContainText('Save: stored');
+  expect(dialogMessage).toContain('Save the active preset');
+  const afterSave = await page.evaluate(
+    () =>
+      (window as unknown as { __podgoWrites?: number[][] }).__podgoWrites ?? [],
+  );
+  expect(afterSave).toHaveLength(3);
+  const stored = readMsgpack(new Uint8Array(afterSave[2]), 24).value as {
+    [key: number]: MsgValue;
+  };
+  expect(stored[100]).toBe(71);
   expect(errors).toEqual([]);
 });
 
@@ -2685,6 +2705,20 @@ test('streams one op-21 chain upload with a single cursor when effect displaceme
   );
   // The move adds the official 128-byte scratch list under key 12.
   expect(raw.length).toBeGreaterThan(3823);
+
+  // Regression: the refresh after the op-21 upload used to clear the dirty
+  // flag, so Save answered "No changes to save" even though the chain had
+  // moved live. It must now prompt to store the move (op 71).
+  let dialogMessage = '';
+  page.once('dialog', (dialog) => {
+    dialogMessage = dialog.message();
+    void dialog.dismiss();
+  });
+  await page.locator('#save-preset').click();
+  await expect.poll(() => dialogMessage).toContain('Save the active preset');
+  await expect(page.locator('#save-notice')).not.toContainText(
+    'No changes to save',
+  );
   expect(errors).toEqual([]);
 });
 
