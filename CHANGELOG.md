@@ -6,6 +6,8 @@ semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-05
+
 - **POD Go hardware fixes reported by users.** The parameter-controller menu
   now offers the full switch set (**FS1–FS8**, **EXP Toe**, **EXP 1/2**);
   EXP/FS assignments send **min 0 % / max 100 %**; a preset read keeps each
