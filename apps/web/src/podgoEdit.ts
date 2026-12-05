@@ -867,7 +867,7 @@ export function structureToEditPreset(
       unknown
     >;
     block[param.n] = {
-      // Documents name Snapshots `10`; a pedal read carries the wire `11`.
+      // POD Go names Snapshots `11` in documents and on the wire.
       '@controller': isSnapshotController(assignment.controller)
         ? SNAPSHOT_CONTROLLER
         : assignment.controller,
@@ -1033,18 +1033,18 @@ export function setImportedName(preset: EditPreset, name: string): void {
 /**
  * `@controller` number used for the Snapshots controller in documents.
  *
- * `.hlx`/`.pgp` files use `10` for Snapshots. `podgo-snapshots.pcapng`
- * (2026-11-24) shows the pedal itself reporting **11** on the wire when a
- * parameter is assigned (op 37 `{74: 11}` and the op-34 notification), so a
- * preset read back from the pedal carries `11`; both numbers name the same
- * controller here (`isSnapshotController`).
+ * `podgo-snapshots.pcapng` (2026-11-24) shows the pedal reporting **11** both
+ * on the wire (op 37 `{74: 11}` and the op-34 notification) and in the `.pgp`
+ * fixtures, so POD Go uses `11` for Snapshots in both places. (The wider
+ * Helix family uses `10`; POD Go does not, and `10` is the inferred FS8
+ * number here.)
  */
-export const SNAPSHOT_CONTROLLER = 10;
+export const SNAPSHOT_CONTROLLER = 11;
 
 /** On-wire controller number the pedal reports for Snapshots (op 37). */
 export const SNAPSHOT_CONTROLLER_WIRE = 11;
 
-/** True for either number that names the Snapshots controller. */
+/** True for the number that names the Snapshots controller. */
 export function isSnapshotController(controller: number | null | undefined): boolean {
   return controller === SNAPSHOT_CONTROLLER || controller === SNAPSHOT_CONTROLLER_WIRE;
 }
@@ -1056,15 +1056,25 @@ export const EXP_CONTROLLER_1 = 1;
 export const EXP_CONTROLLER_2 = 2;
 
 /**
- * Controller numbers for FS1–FS6 in `.pgp` documents.
+ * Controller numbers for FS1–FS8 in `.pgp` documents.
  *
- * These follow the Line 6 convention (`3` = FS1 … `8` = FS6) and are **not**
+ * These follow the Line 6 convention (`3` = FS1 … `10` = FS8) and are **not**
  * hardware-validated: no capture shows the official editor assigning a
- * footswitch to a parameter. They are used for offline `.pgp` authoring only;
- * a pedal read never writes them.
+ * footswitch to a parameter. They are used for offline `.pgp` authoring and
+ * for the live op-37 write.
  */
 export const FOOTSWITCH_CONTROLLER_MIN = 3;
-export const FOOTSWITCH_CONTROLLER_MAX = 8;
+export const FOOTSWITCH_CONTROLLER_MAX = 10;
+
+/**
+ * Controller number for the expression-pedal toe switch.
+ *
+ * The toe switch is directly evidenced as a **bypass** target (`@fs_index`
+ * `9`). Its parameter-controller number is not in any capture; `12` is the
+ * next number after the wire Snapshots controller (`11`) and is therefore
+ * inferred. The menu labels it clearly and the docs mark it unvalidated.
+ */
+export const EXP_TOE_CONTROLLER = 12;
 
 /**
  * Bypass-assignment switch groups in `.pgp` documents (`tone.footswitch`).
@@ -1084,7 +1094,7 @@ export function footswitchSwitchLabel(group: number): string {
 
 /** Human label for a stored controller number.
  *
- * Snapshots matches both the document (`10`) and wire (`11`) numbers.
+ * POD Go uses `11` for Snapshots in documents and on the wire.
  */
 export function controllerLabel(controller: number): string {
   if (isSnapshotController(controller)) {
@@ -1095,6 +1105,9 @@ export function controllerLabel(controller: number): string {
   }
   if (controller === EXP_CONTROLLER_2) {
     return 'EXP 2';
+  }
+  if (controller === EXP_TOE_CONTROLLER) {
+    return 'EXP Toe';
   }
   if (
     controller >= FOOTSWITCH_CONTROLLER_MIN &&
@@ -1271,8 +1284,9 @@ export function setImportedSnapshotAssignment(
  * touches `tone.footswitch` or snapshot values: assigning a bypass footswitch
  * and assigning a parameter controller are separate fields in the document.
  *
- * The FS1–FS6 numbers are inferred (see {@link FOOTSWITCH_CONTROLLER_MIN});
- * no capture validates them, so this is not wired to a pedal write.
+ * The FS1–FS8 and EXP Toe numbers are inferred (see
+ * {@link FOOTSWITCH_CONTROLLER_MIN} and {@link EXP_TOE_CONTROLLER}); no capture
+ * validates them.
  */
 export function setImportedControllerAssignment(
   preset: EditPreset,
@@ -1302,7 +1316,7 @@ export function setImportedControllerAssignment(
   const existing = asObject(blockControllers[paramName]);
   blockControllers[paramName] = {
     ...existing,
-    // Documents name Snapshots `10`; a pedal read carries the wire `11`.
+    // POD Go names Snapshots `11` in documents and on the wire.
     '@controller': isSnapshotController(controller)
       ? SNAPSHOT_CONTROLLER
       : controller,

@@ -1000,8 +1000,8 @@ test('links to GitHub and edits snapshot bypass, values and LED colours', async 
   const doc = JSON.parse(await readFile((await file.path())!, 'utf8'));
   const tone = doc.data.tone;
 
-  // The Snapshots controller is controller number 10 (ITM for POD Go).
-  expect(tone.controller.dsp0.block5.Drive['@controller']).toBe(10);
+  // The Snapshots controller is controller number 11 on POD Go.
+  expect(tone.controller.dsp0.block5.Drive['@controller']).toBe(11);
   // Each snapshot carries its own Drive value.
   expect(
     tone.snapshot0.controllers.dsp0.block5.Drive['@value'],
@@ -1100,6 +1100,41 @@ test('assigns a footswitch to a parameter offline and preserves the footswitch m
     await readFile((await noneFile.path())!, 'utf8'),
   ).data.tone;
   expect(noneTone.controller.dsp0.block5?.Drive).toBeUndefined();
+});
+
+test('offers FS7/FS8 and EXP Toe as parameter controllers', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+
+  await page.locator('.block-tile').nth(5).click();
+  const controller = page.locator('.param-controller').first();
+  await controller.click();
+  const menu = page.getByRole('menu', { name: /Controller for Drive/ });
+  // The full POD Go switch set is offered, including the optional FS7/FS8 and
+  // the expression-pedal toe switch.
+  await expect(menu.getByRole('menuitem', { name: 'FS 7' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'FS 8' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'EXP Toe' })).toBeVisible();
+
+  await menu.getByRole('menuitem', { name: 'FS 8' }).click();
+  await expect(controller).toHaveText('FS8');
+  let file = await exportViaMenu(page);
+  let tone = JSON.parse(
+    await readFile((await file.path())!, 'utf8'),
+  ).data.tone;
+  // FS 8 is the inferred controller number 10 (3 = FS1 … 10 = FS8).
+  expect(tone.controller.dsp0.block5.Drive['@controller']).toBe(10);
+
+  await controller.click();
+  await page
+    .getByRole('menu', { name: /Controller for Drive/ })
+    .getByRole('menuitem', { name: 'EXP Toe' })
+    .click();
+  await expect(controller).toHaveText('EXP Toe');
+  file = await exportViaMenu(page);
+  tone = JSON.parse(await readFile((await file.path())!, 'utf8')).data.tone;
+  // The toe switch uses the inferred number 12, after wire Snapshots (11).
+  expect(tone.controller.dsp0.block5.Drive['@controller']).toBe(12);
 });
 
 test('assigns an effect to a footswitch offline and lets blocks share a switch', async ({
@@ -1429,6 +1464,34 @@ test('shows a drop cue and a landing flash when moving a block', async ({
   await expect(target).not.toHaveClass(/is-drop-target/);
   await expect(tiles.nth(0)).not.toContainText('Volume');
   await expect(tiles.nth(1)).toContainText('Volume');
+});
+
+test('the selection follows a block after a move', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+
+  const tiles = page.locator('.block-tile');
+  await expect(tiles.nth(7)).toContainText('Parametric');
+
+  // Move the Parametric EQ one slot left by dragging it onto slot 6.
+  await tiles.nth(7).dragTo(tiles.nth(6));
+  await expect(tiles.nth(6)).toContainText('Parametric');
+
+  // The inspector follows the moved effect instead of staying on the slot it
+  // came from; otherwise the next action would target a different block.
+  await expect(page.locator('.inspector-model')).toHaveText(/Parametric/);
+
+  // A second left move starts from the new slot and goes exactly one further.
+  await tiles.nth(6).dragTo(tiles.nth(5));
+  await expect(tiles.nth(5)).toContainText('Parametric');
+  await expect(tiles.nth(6)).not.toContainText('Parametric');
+
+  const file = await exportViaMenu(page);
+  const dsp0 = JSON.parse(
+    await readFile((await file.path())!, 'utf8'),
+  ).data.tone.dsp0;
+  expect(dsp0.block5['@model']).toBe('HD2_EQ_STATIC_ParametricStereo');
+  expect(dsp0.block6['@model']).toBe('HD2_AmpUSDoubleNrm');
 });
 
 test('F2 renames the active preset', async ({ page }) => {

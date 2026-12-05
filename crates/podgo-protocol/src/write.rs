@@ -666,9 +666,15 @@ pub fn encode_snapshot_led_color(
 ///
 /// `block` is the raw chain index (input is `0`), `param` the catalog position
 /// and `controller` the on-wire controller number (`1` EXP 1, `2` EXP 2,
-/// `3..8` = FS1..FS6, [`SNAPSHOT_CONTROLLER_WIRE`] = Snapshots). `assigned`
-/// maps to key `29`; the captured editor only shows the assigning direction
-/// (`true`).
+/// `3..8` = FS1..FS6, `9..10` = FS7..FS8, `12` = EXP Toe,
+/// [`SNAPSHOT_CONTROLLER_WIRE`] = Snapshots). `assigned` maps to key `29`; the
+/// captured editor only shows the assigning direction (`true`).
+///
+/// EXP and footswitch assignments also carry `72: 0.0` and `73: 1.0`, the
+/// controller's minimum and maximum. The captured Snapshots frame omits them
+/// (the pedal echoes the same defaults in op 34), so they are sent only for
+/// EXP/FS. This pins the sweep to 0–100 % instead of keeping the previous
+/// controller's endpoints when a parameter is reassigned.
 ///
 /// # Errors
 ///
@@ -682,20 +688,19 @@ pub fn encode_param_controller(
     seq: u8,
     cursor: u32,
 ) -> Result<Vec<u8>, ProtocolError> {
-    encode_snapshot_body(
-        OP_SNAPSHOT_PARAM,
-        vec![
-            (Value::uint(98), Value::uint(u64::from(block))),
-            (Value::uint(29), Value::Bool(assigned)),
-            (Value::uint(26), Value::uint(0)),
-            (Value::uint(28), Value::uint(u64::from(param))),
-            (Value::uint(74), Value::uint(controller)),
-            (Value::uint(71), Value::uint(u64::from(param))),
-        ],
-        transaction,
-        seq,
-        cursor,
-    )
+    let mut inner = vec![
+        (Value::uint(98), Value::uint(u64::from(block))),
+        (Value::uint(29), Value::Bool(assigned)),
+        (Value::uint(26), Value::uint(0)),
+        (Value::uint(28), Value::uint(u64::from(param))),
+        (Value::uint(74), Value::uint(controller)),
+        (Value::uint(71), Value::uint(u64::from(param))),
+    ];
+    if controller != SNAPSHOT_CONTROLLER_WIRE {
+        inner.push((Value::uint(72), Value::F64(0.0)));
+        inner.push((Value::uint(73), Value::F64(1.0)));
+    }
+    encode_snapshot_body(OP_SNAPSHOT_PARAM, inner, transaction, seq, cursor)
 }
 
 /// Build a parameter-to-Snapshots assignment frame (operation 37).
@@ -1536,14 +1541,21 @@ mod tests {
         assert_eq!(inner.get_u64(74).unwrap().as_u64(), Some(5));
         assert_eq!(inner.get_u64(98).unwrap().as_u64(), Some(2));
         assert_eq!(inner.get_u64(28).unwrap().as_u64(), Some(0));
-        // The snapshot convenience wrapper still pins wire 11.
+        // EXP/FS assignments pin the sweep to 0–100 %.
+        assert_eq!(inner.get_u64(72).unwrap().as_f64(), Some(0.0));
+        assert_eq!(inner.get_u64(73).unwrap().as_f64(), Some(1.0));
+        // The snapshot convenience wrapper still pins wire 11 and keeps the
+        // captured frame shape (no explicit min/max).
         let snap = encode_snapshot_param(2, 0, true, 1008, 0x38, 0x2d3d).unwrap();
         let parsed = Frame::parse(&snap).unwrap();
         let (value, _) = msgpack::decode_prefix(crate::open::payload(&parsed).unwrap()).unwrap();
+        let snap_inner = value.get_u64(101).unwrap();
         assert_eq!(
-            value.get_u64(101).unwrap().get_u64(74).unwrap().as_u64(),
+            snap_inner.get_u64(74).unwrap().as_u64(),
             Some(SNAPSHOT_CONTROLLER_WIRE)
         );
+        assert!(snap_inner.get_u64(72).is_none());
+        assert!(snap_inner.get_u64(73).is_none());
     }
 
     #[test]

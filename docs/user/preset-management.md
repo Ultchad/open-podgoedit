@@ -43,15 +43,18 @@
   on the pedal and stay empty here; **Import a .pgb…** is still offered for
   bringing in a backup. With the pedal connected, open the factory preset and
   use **Edit copy**.
-- **Assign a controller to a parameter** (Snapshots, EXP 1/2, or a footswitch).
-  On an offline copy or an imported preset the controller button next to a
-  parameter name opens a menu with **None · Snapshots · EXP 1 · EXP 2 ·
-  FS 1–FS 6**; picking one (or **None** to remove it) edits the JSON document
-  and can be exported as `.pgp`. Assigning a parameter controller never touches
-  the footswitch bypass map or the per-snapshot values. On a live preset the
-  same menu writes to the pedal: op 37 assigns Snapshots/EXP/FS and op 36
-  removes the controller. Both are capture-backed but not yet
-  hardware-validated; the FS numbers are inferred from the captures.
+- **Assign a controller to a parameter** (Snapshots, EXP 1/2, FS 1–8 or EXP
+  Toe). On an offline copy or an imported preset the controller button next to
+  a parameter name opens a menu with **None · Snapshots · EXP 1 · EXP 2 ·
+  FS 1–FS 8 · EXP Toe**; picking one (or **None** to remove it) edits the JSON
+  document and can be exported as `.pgp`. Assigning a parameter controller
+  never touches the footswitch bypass map or the per-snapshot values. On a live
+  preset the same menu writes to the pedal: op 37 assigns Snapshots/EXP/FS and
+  op 36 removes the controller. Both are capture-backed but not yet
+  hardware-validated. The EXP 1/2 assignments pin the sweep to **0–100 %**;
+  the FS7/FS8 and EXP Toe controller numbers are inferred, so treat those
+  choices as experimental. FS7/FS8 require *Global Settings >
+  Switches/Pedals > EXP 2 FS7/8 = FS7/8*.
 - **Assign an effect to a footswitch (bypass).** With a block selected, the
   **FS** chip in the inspector header opens **None · FS1–FS8 · EXP Toe**.
   Offline, choosing a switch edits the document (export as `.pgp`) so that
@@ -74,6 +77,11 @@
 A preset is **dirty** when local changes differ from the last read/saved
 version. The app never marks a preset clean without a successful save or an
 explicit discard.
+
+Leaving a live preset with unsaved changes opens **These preset changes are
+not saved** with three buttons: **Yes** stores the preset first (op 71), **No**
+discards the live changes, and **Cancel** stays on the preset. The dialog is
+also used before a recall or another slot load, so the choice is explicit.
 
 ## 5. Copy, paste, duplicate, move, delete
 

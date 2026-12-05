@@ -83,6 +83,35 @@ icon, and it starts fully **offline** from its precache.
 The author is not responsible for damage to your pedal, firmware, presets or
 any other data.
 
+## Known issues
+
+This list is updated with each release; see the [changelog](CHANGELOG.md) for
+what changed. "Awaiting hardware confirmation" means the fix is in the source
+and covered by automatic tests, but has not yet been verified on a POD Go.
+
+**Awaiting hardware confirmation**
+
+- The parameter-controller menu now lists **EXP Toe** and **FS1–FS8** next to
+  **EXP 1/2**. The FS7/FS8 and EXP Toe controller numbers are inferred, not
+  captured, so those three choices are experimental. FS7/FS8 also require
+  *Global Settings > Switches/Pedals > EXP 2 FS7/8 = FS7/8*.
+- EXP 1/EXP 2 assignments are sent with **min 0 % / max 100 %** instead of
+  inheriting the previous controller's endpoints.
+- A preset read now carries each controller's target block, so bypass and
+  parameter footswitch assignments appear when the preset loads.
+- **Move left** keeps the moved effect selected, so a second move goes exactly
+  one slot further instead of acting on the slot it came from.
+- Leaving a live preset with unsaved changes asks **Yes / No / Cancel** instead
+  of a typed prompt.
+
+**Still limited or unvalidated**
+
+- Live chain reorder (operation 21) stays behind **Developer tools → Feature in
+  Deployment** until it is tested on a backed-up User slot.
+- Restoring a full `.pgbak` is destructive and not yet validated on hardware.
+- Live bypass/controller writes, model swaps and Save are capture-backed but
+  not all hardware-validated; the app warns before writing.
+
 ## Documentation
 
 **Users**

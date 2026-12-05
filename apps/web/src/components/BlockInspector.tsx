@@ -45,6 +45,7 @@ import type {
 import {
   EXP_CONTROLLER_1,
   EXP_CONTROLLER_2,
+  EXP_TOE_CONTROLLER,
   FOOTSWITCH_CONTROLLER_MAX,
   FOOTSWITCH_CONTROLLER_MIN,
   FOOTSWITCH_GROUP_MAX,
@@ -566,7 +567,7 @@ function ParamRow({
       title: !assigned
         ? 'No controller assigned'
         : !canAssignController
-          ? 'Removing a controller needs an editable preset — no capture yet.'
+          ? 'Removing a controller needs the active preset or an offline copy.'
           : 'Remove the controller assignment',
       onSelect: () => onSetController?.(null),
     },
@@ -610,12 +611,24 @@ function ParamRow({
           hint: controller === number ? 'current' : undefined,
           disabled: !canAssignController || controller === number,
           title: canAssignController
-            ? undefined
+            ? offset + 1 >= 7
+              ? 'FS7/FS8 require Global Settings > Switches/Pedals > EXP 2 FS7/8 = FS7/8'
+              : undefined
             : 'Read-only — no footswitch assignment on this preset.',
           onSelect: () => onSetController?.(number),
         };
       },
     ),
+    {
+      id: `controller-exp-toe-${index}`,
+      label: 'EXP Toe',
+      hint: controller === EXP_TOE_CONTROLLER ? 'current' : undefined,
+      disabled: !canAssignController || controller === EXP_TOE_CONTROLLER,
+      title: canAssignController
+        ? 'Expression-pedal toe switch (controller number inferred, not yet hardware-validated)'
+        : 'Read-only — no EXP Toe assignment on this preset.',
+      onSelect: () => onSetController?.(EXP_TOE_CONTROLLER),
+    },
   ];
 
   return (
