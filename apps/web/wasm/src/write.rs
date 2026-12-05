@@ -1329,10 +1329,11 @@ impl ControllerRemoveFlow {
 
 /// Assign a parameter to a controller (operation 37).
 ///
-/// `controller` is the on-wire number: `1` EXP 1, `2` EXP 2, `3..8` = FS1..FS6
-/// or [`SNAPSHOT_CONTROLLER_WIRE`]. This generalises the Snapshots-only
-/// `SnapshotFlow::param` so FS/EXP assignments can go to the pedal. Itm:
-/// capture-backed (2026-11-30), not yet hardware-validated.
+/// `controller` is the on-wire number: `1` EXP 1, `2` EXP 2, `3..10` = FS1..FS8,
+/// `12` = EXP Toe or [`SNAPSHOT_CONTROLLER_WIRE`]. This generalises the
+/// Snapshots-only `SnapshotFlow::param` so FS/EXP assignments can go to the
+/// pedal. Itm: capture-backed (2026-11-30) for EXP/Snapshots; FS7/FS8 and EXP
+/// Toe numbers are inferred and not yet hardware-validated.
 #[wasm_bindgen]
 #[derive(Debug)]
 pub struct ControllerAssignFlow {

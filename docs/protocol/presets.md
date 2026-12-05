@@ -140,22 +140,23 @@ Confirmed shape (schema `L6Preset`, version 6):
   the pedal last reported after an operation-88 recall, so the document keeps
   "what the editor shows" (`@current_snapshot`) apart from "what the pedal
   plays". The vendor editor writes `@current_snapshot` alone.
-- The Snapshots controller number (`@controller`) is `10` in Line 6 `.hlx`
-  files. `podgo-snapshots.pcapng` (2026-11-24) shows the pedal itself using
-  **`11`** on the wire (op 37 `{74: 11}`, op-34 `{0: 11, 5: block}`), so a
-  preset read back from the pedal carries `11`. Both numbers name the same
-  controller (`SNAPSHOT_CONTROLLER` / `SNAPSHOT_CONTROLLER_WIRE` in the page);
-  documents written here keep `10`. Controllers `1`/`2` are EXP 1/2 and are
-  evidenced by the `.pgp` fixtures.
-- **FS/EXP controller authoring is a hypothesis.** The page can write an EXP
-  or footswitch assignment into a `.pgp` document offline: EXP `1`/`2` are
-  evidenced by fixtures; the FS numbers **`3`…`8` = FS1…FS6** follow the Line 6
-  convention (6 POD Go footswitches, matching the 1-based `@fs_index`) but are
+- The Snapshots controller number (`@controller`) is **`11`** for POD Go.
+  `podgo-snapshots.pcapng` (2026-11-24) shows the pedal using `11` on the wire
+  (op 37 `{74: 11}`, op-34 `{0: 11, 5: block}`) and the `.pgp` fixtures store
+  `11` too, so a preset read back from the pedal and a document written here
+  both carry `11`. (The wider Helix family uses `10`; POD Go does not.) The
+  page exposes it as `SNAPSHOT_CONTROLLER` / `SNAPSHOT_CONTROLLER_WIRE`.
+  Controllers `1`/`2` are EXP 1/2 and are evidenced by the `.pgp` fixtures.
+- **FS/EXP controller authoring is partly inferred.** The page can assign a
+  controller offline in a `.pgp` document and live with op 37: EXP `1`/`2` are
+  evidenced by fixtures; the footswitch numbers **`3`…`10` = FS1…FS8** and
+  **`12` = EXP Toe** follow the Line 6 convention (`11` is Snapshots) but are
   **not yet hardware-validated** — no capture shows the official editor writing
-  one, so their numbers are inferred (`FOOTSWITCH_CONTROLLER_MIN` … `_MAX` in
-  the page). These assignments never leave the editor as a wire command; only a
-  `.pgp` export carries them. Assigning or removing one parameter controller
-  edits `tone.controller.dsp0` only: it never touches `tone.footswitch` or the
+  FS7/FS8 or the toe switch, so their numbers are inferred. FS7/FS8 only
+  function when *Global Settings > Switches/Pedals > EXP 2 FS7/8* is set to
+  `FS7/8`. A live EXP/FS assignment also sends `72: 0.0` / `73: 1.0` so the
+  sweep is 0–100 %. Assigning or removing one parameter controller edits
+  `tone.controller.dsp0` only: it never touches `tone.footswitch` or the
   snapshots, so a bypass-footswitch entry, per-snapshot values and unknown
   fields (`@fs_ledcolor`, `@fs_momentary`, `@fs_primary`) survive byte-for-byte.
 - `device_version` is packed BCD: `0x02500000` reads as firmware `2.50`.

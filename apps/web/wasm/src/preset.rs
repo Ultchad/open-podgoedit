@@ -666,7 +666,13 @@ pub(crate) fn render_structure(preset: &Preset, state: &ActiveState) -> String {
         if index > 0 {
             out.push(',');
         }
-        out.push_str("{\"controller\":");
+        out.push_str("{\"block\":");
+        // The domain stores the raw chain index (input is 0); the editor and
+        // the `.pgp` document address processing blocks from 0, so the input
+        // stage is subtracted. Without this the page cannot match a controller
+        // to its block and the parameter shows no controller after a read.
+        out.push_str(&ctl.target.saturating_sub(1).to_string());
+        out.push_str(",\"controller\":");
         out.push_str(&ctl.controller.to_string());
         out.push_str(",\"paramIndex\":");
         out.push_str(&ctl.param_index.to_string());
@@ -1010,7 +1016,8 @@ mod tests {
         // Footswitch and controller assignments are carried through.
         assert!(json.contains("\"switch\":\"FS1\",\"block\":8"));
         assert!(json.contains("\"switch\":\"EXP Toe\",\"block\":1"));
-        assert!(json.contains("\"controller\":1,\"paramIndex\":0"));
+        assert!(json.contains("\"block\":1,\"controller\":1,\"paramIndex\":0"));
+        assert!(json.contains("\"block\":0,\"controller\":2,\"paramIndex\":0"));
         // The JSON must parse: the page relies on it.
         let parsed = parse_json_for_test(&json);
         assert!(parsed, "structure_json is not valid JSON: {json}");
