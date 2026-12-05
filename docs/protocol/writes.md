@@ -26,9 +26,12 @@ This page documents the writes this build performs:
   `encode_controller_remove` undoes a parameter's controller
   (`{98, 29, 26, 28}`), reproduced from the 2026-11-30 capture. Op 37 also
   gained `encode_param_controller`, so FS/EXP controller numbers
-  (`74: 1/2/3–8/11`) are expressible alongside Snapshots. The four are
-  unit-tested against the captured bodies but are **itm — not yet
-  hardware-validated** from this build. The captured sequence is: an optional
+  (`74: 1/2/3–10/12`, `11` = Snapshots) are expressible alongside Snapshots.
+  EXP and footswitch assignments also send `72: 0.0` / `73: 1.0`, pinning the
+  sweep to 0–100 % (the captured Snapshots frame omits them and keeps its
+  original shape). The four are unit-tested against the captured bodies but
+  are **itm — not yet hardware-validated** from this build. The captured
+  sequence is: an optional
   **op-33 group query** (`{102: group}`) reads which blocks sit on a switch; the
   editor then sends **op 56** (`{98 block, 102 group}`) to assign, and the pedal
   confirms with an **op-31 notification** (`{98, 70: group, 79}`) — `70` matches
@@ -85,7 +88,7 @@ not independently reproduced).
 | `save_preset` (71) | Implemented, gated | Stores the active preset (current sound) under a User slot; captured from the editor |
 | `recall_preset` (20) | Implemented, gated | Loads a stored slot into the edit buffer, like turning the pedal's knob; answered by status **1** |
 | `set_bypass` (41) | Implemented, gated | `{98: raw block, 59: enabled}`, status **0**, echoed by op 49 |
-| Parameter controller assign (37) / remove (36) | Implemented, gated | `{98, 29, 26, 28, 74}` assigns a controller; op 36 removes it with command byte `0x0c`; capture-backed, **not hardware-validated** |
+| Parameter controller assign (37) / remove (36) | Implemented, gated | `{98, 29, 26, 28, 74, 71}` assigns EXP/FS/Snapshots; EXP/FS also send `72: 0.0, 73: 1.0` for 0–100 %; op 36 removes it with command byte `0x0c`; capture-backed, **not hardware-validated** |
 | Bypass footswitch assign (56) / remove (57) | Implemented, gated | `{98: raw block, 102: group}`; removal is a distinct op 57 from `podgo-official-app-a1-p1.pcapng` (2026-12-04), confirmed by op 31/33 notifications; **not hardware-validated** |
 | `remove_effect` (28, then 78) | Implemented, gated | The official editor sends the pair a few seconds apart; the page chains them |
 | Whole-chain write (op 21) | Implemented, gated | Streams the complete `l6-helix` container; status **1**, **not hardware-validated** |
@@ -93,7 +96,7 @@ not independently reproduced).
 | Snapshot recall (88) | Implemented, gated | `{92: index}`, status **0**, confirmed by `105:42`/`105:46` |
 | Snapshot rename (89) | Implemented, gated | `{92: index, 109: name}`, status **0**, `105:43` |
 | Snapshot LED colour (98) | Implemented, gated | `{92: index, 66: palette}`, status **0**, `105:48` |
-| Parameter → Snapshots (37) | Implemented, gated | `{98, 29: true, 26: 0, 28, 74: 11, 71}`, status **0**, `105:34` ×2; removal is offline only |
+| Parameter → Snapshots (37) | Implemented, gated | `{98, 29: true, 26: 0, 28, 74: 11, 71}`, status **0**, `105:34` ×2; op 36 removes it (shared with EXP/FS) |
 | Preset copy/move between slots | Not implemented | When the active preset is the source, op 71 stores it under the destination; a stored body is not re-targeted |
 | Preset restore (op 5, streamed) | Implemented, gated | Op 5 only; **not hardware-validated** |
 | Restore op 9 / 86 / 113 and the final op 254 | **Not implemented** | Semantics unresolved; not needed for a replay of the captured op-5 stream |
@@ -387,13 +390,21 @@ Notes:
 - The name is a printable string plus one NUL, like a preset name, but the
   pedal's screen accepts at most **10** characters; the encoder enforces that.
 - **Controller number:** key `74` is `11` when the editor assigns the
-  Snapshots controller, and the pedal echoes `{0: 11, 5: <block>}`. Line 6
-  `.hlx`/`.pgp` documents use `10` for the same controller, so the document
-  layer keeps `10` and the device layer sends `11`.
+  Snapshots controller, and the pedal echoes `{0: 11, 5: <block>}`. POD Go
+  `.pgp` fixtures also store `11`, so the document layer keeps `11` too.
+  (The wider Helix family uses `10`; POD Go does not, and `10` is the inferred
+  FS8 controller number here.) EXP 1/2 use `1`/`2`; the inferred footswitch
+  numbers are `3`–`10` for FS1–FS8 and `12` for the EXP Toe switch.
+- EXP and footswitch assignments also carry `72: 0.0` and `73: 1.0` (the
+  controller minimum and maximum), so a new assignment sweeps the full 0–100 %
+  instead of keeping the previous controller's endpoints. The captured
+  Snapshots frame omits `72`/`73`; the pedal echoes the same defaults in its
+  op-34 notification, so the encoder leaves that shape unchanged.
 - Assignment is a parameter edit on the active preset: op 37 stores the
   current value as snapshot 1's value and the parameter then follows snapshots.
-  No capture shows the *removal* direction (`29: false`), so the page keeps
-  removal offline only.
+  No capture shows the *removal* direction (`29: false`) on op 37; removal is
+  the separate **op 36** (`{98, 29, 26, 28}`, command byte `0x0c`), which the
+  page sends live for Snapshots/EXP/FS.
 - The recall is confirmed by a `105:42`/`105:46` burst; the page echoes the new
   index locally and leaves the state to the pedal, which is the only source of
   truth for per-snapshot bypass and values.

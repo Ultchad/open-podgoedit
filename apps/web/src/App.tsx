@@ -136,6 +136,7 @@ import SavePresetDialog, {
   type SaveBackup,
 } from './components/SavePresetDialog';
 import SystemInfo from './components/SystemInfo';
+import UnsavedChangesDialog from './components/UnsavedChangesDialog';
 
 /** Handle for the background event-channel poller. */
 interface LiveSyncSession {
@@ -436,6 +437,15 @@ export default function App() {
   }, []);
 
   const [structure, setStructure] = useState<PresetStructure | null>(null);
+  // After a move the inspector must follow the effect to its new slot. Without
+  // this the selection stays on the source index, so a second move acts on a
+  // different effect and looks like it went one slot too far. The token makes
+  // PresetView re-apply a selection even when the destination index repeats.
+  const [moveFocus, setMoveFocus] = useState<{
+    index: number;
+    token: number;
+  } | null>(null);
+  const moveFocusTokenRef = useRef(0);
   const [presetBlob, setPresetBlob] = useState<Uint8Array | null>(null);
   const [presetSource, setPresetSource] = useState('—');
   const [setlists, setSetlists] = useState<
@@ -483,6 +493,13 @@ export default function App() {
   const [saveBackupBusy, setSaveBackupBusy] = useState(false);
   const [saveBackupError, setSaveBackupError] = useState<string | null>(null);
   const [saveBusy, setSaveBusy] = useState(false);
+  // Promise-based Yes/No/Cancel dialog for a live preset with unsaved edits.
+  const [unsavedPrompt, setUnsavedPrompt] = useState<{
+    canStore: boolean;
+  } | null>(null);
+  const unsavedResolverRef = useRef<
+    ((choice: 'save' | 'discard' | 'cancel') => void) | null
+  >(null);
   const [backupOpen, setBackupOpen] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupError, setBackupError] = useState<string | null>(null);
@@ -2310,13 +2327,33 @@ export default function App() {
     setPending((current) => current.filter((item) => item.key !== key));
   }
 
+  /** Show the Yes/No/Cancel dialog and resolve with the chosen button. */
+  function askUnsavedChoice(
+    canStore: boolean,
+  ): Promise<'save' | 'discard' | 'cancel'> {
+    // A second prompt cannot open while one is pending; treat the older one as
+    // cancelled so its caller never hangs.
+    unsavedResolverRef.current?.('cancel');
+    return new Promise((resolve) => {
+      unsavedResolverRef.current = resolve;
+      setUnsavedPrompt({ canStore });
+    });
+  }
+
+  function answerUnsaved(choice: 'save' | 'discard' | 'cancel'): void {
+    const resolve = unsavedResolverRef.current;
+    unsavedResolverRef.current = null;
+    setUnsavedPrompt(null);
+    resolve?.(choice);
+  }
+
   /**
    * Ask before leaving the pedal's preset with changes that were not stored.
    *
    * Live edits are audible on the pedal but are not stored until Save runs
    * operation 71, so switching presets would lose them. The user picks
-   * Save / Don't save / Cancel; Save stores the current preset first.
-   * Returns true when it is fine to continue.
+   * Yes (store first) / No (discard) / Cancel (stay). Returns true when it is
+   * fine to continue.
    */
   async function confirmDiscardPedalDrafts(): Promise<boolean> {
     const count =
@@ -2330,26 +2367,15 @@ export default function App() {
       connection !== null &&
       structure?.preset.setlist === 1 &&
       structure.preset.slot !== null;
-    const choice = window.prompt(
-      'This preset has changes that are not saved to its slot.\n\n' +
-        (canStore
-          ? 'Type "save" to store it first, "no" to discard the changes, ' +
-            'or Cancel to stay.'
-          : 'Type "no" to discard the changes, or Cancel to stay.'),
-      canStore ? 'save' : 'no',
-    );
-    if (choice === null) {
-      return false;
-    }
-    const answer = choice.trim().toLowerCase();
-    if (answer === 'save' && canStore && connection) {
+    const choice = await askUnsavedChoice(canStore);
+    if (choice === 'save' && canStore && connection) {
       if (await storeActivePreset(connection)) {
         return true;
       }
       // The store failed; the notice explains why. Stay on the preset.
       return false;
     }
-    if (answer === 'no') {
+    if (choice === 'discard') {
       setPendingParams({});
       setPendingModels({});
       setDirty(false);
@@ -3318,6 +3344,9 @@ export default function App() {
     const next = { ...workingDoc };
     setWorkingDoc(next);
     setStructure(toneToStructure(next));
+    // Keep the inspector on the effect that moved, so a follow-up move acts on
+    // the same block instead of the slot it used to occupy.
+    setMoveFocus({ index: to, token: ++moveFocusTokenRef.current });
     // Stored in the User library only; a factory body stays a working copy.
     if (workingSlot?.setlist === 1) {
       const key = localKey(workingSlot.setlist, workingSlot.slot);
@@ -3401,6 +3430,9 @@ export default function App() {
           });
           return;
         }
+        // Follow the moved effect so the inspector shows the right block and a
+        // second move starts from the new position.
+        setMoveFocus({ index: to, token: ++moveFocusTokenRef.current });
         setSaveNotice({
           kind: 'info',
           text:
@@ -4089,8 +4121,7 @@ export default function App() {
           kind: 'info',
           text:
             `${param.n} keeps its Snapshots controller on the pedal. ` +
-            'Removing a controller has no capture yet, so only the offline ' +
-            'copy can do it; use Export .pgp for that.',
+            'Use None to remove it: the page sends op 36.',
         });
         return;
       }
@@ -4168,9 +4199,8 @@ export default function App() {
    *
    * Snapshots uses {@link toggleSnapshotParam}: the live op-37 path, or the
    * offline four-snapshot document path. EXP and footswitch assignments are
-   * offline authoring only. No capture shows the pedal write, and the FS1–FS6
-   * numbers are inferred from the Line 6 convention, so they never leave the
-   * page as a wire command.
+   * capture-backed on the wire, and the FS1–FS8 / EXP Toe numbers are inferred
+   * from the Line 6 convention, so treat those choices as unvalidated.
    */
   function setParamController(
     block: number,
@@ -4216,9 +4246,10 @@ export default function App() {
     const value = typeof current === 'boolean' ? current : (current ?? 0);
 
     // Connected pedal: op 37 assigns (controller != null) and op 36 removes.
-    // The wire uses the same EXP/FS numbers as the document (`1`/`2`/`3..8`);
-    // Snapshots is handled separately above with its wire number 11. Itm:
-    // capture-backed (2026-11-30), not yet hardware-validated.
+    // The wire uses the same EXP/FS numbers as the document (`1`/`2`/`3..10`
+    // and `12` for the toe switch); Snapshots is handled separately above with
+    // its wire number 11. Capture-backed (2026-11-30) for EXP/Snapshots, not
+    // yet hardware-validated for FS7/FS8 or EXP Toe.
     const connection = connectionRef.current;
     if (!workingDoc && connected && activePresetLoaded && connection) {
       pushHistory('the controller assignment');
@@ -4288,8 +4319,8 @@ export default function App() {
         kind: 'info',
         text:
           controller === null
-            ? 'Removing a controller has no capture yet. Open an offline copy (or Export .pgp) to change it.'
-            : `${controllerLabel(controller)} assignment is offline only — no capture yet. Use an offline copy and export a .pgp.`,
+            ? 'Read the active preset from the pedal first (or open an offline copy) to remove a controller.'
+            : `${controllerLabel(controller)} assignment needs the active preset loaded on the pedal, or an offline copy.`,
       });
       return;
     }
@@ -4430,8 +4461,8 @@ export default function App() {
       setSaveNotice({
         kind: 'info',
         text:
-          'Assigning a block to a footswitch is offline only here. Use an ' +
-          'offline copy and export a .pgp.',
+          'Read the active preset from the pedal first, or open an offline ' +
+          'copy, to assign a bypass footswitch.',
       });
       return;
     }
@@ -7022,6 +7053,7 @@ export default function App() {
               source={presetSource}
               busy={busy}
               dirty={dirty}
+              focusBlock={moveFocus}
               offline={workingDoc !== null}
               canAssignController={
                 workingDoc !== null || (connected && activePresetLoaded)
@@ -7369,6 +7401,14 @@ export default function App() {
           onClose={() => setContextMenu(null)}
         />
       )}
+
+      <UnsavedChangesDialog
+        open={unsavedPrompt !== null}
+        canStore={unsavedPrompt?.canStore ?? false}
+        onSave={() => answerUnsaved('save')}
+        onDiscard={() => answerUnsaved('discard')}
+        onCancel={() => answerUnsaved('cancel')}
+      />
 
       <SavePresetDialog
         open={saveOpen}

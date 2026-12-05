@@ -28,6 +28,12 @@ interface Props {
   busy: boolean;
   /** The working copy changed since it was opened or saved. */
   dirty: boolean;
+  /**
+   * Select a processing block after a move. The token changes on every move so
+   * the same destination index still re-applies; without this the inspector
+   * stayed on the source slot and a second move acted on the wrong effect.
+   */
+  focusBlock?: { index: number; token: number } | null;
   /** The preset has an offline JSON document that can be exported. */
   offline: boolean;
   /** True when a parameter's EXP/FS/bypass controller can be authored here:
@@ -102,6 +108,7 @@ export default function PresetView({
   source,
   busy,
   dirty,
+  focusBlock,
   offline,
   canAssignController,
   editable,
@@ -163,6 +170,18 @@ export default function PresetView({
     setSnapshotMenu(null);
     setBlockMenu(null);
   }, [presetKey]);
+
+  // Follow a block that was just moved. App bumps the token after every move,
+  // so the destination is applied even when it matches the current selection.
+  useEffect(() => {
+    if (!focusBlock) {
+      return;
+    }
+    if (focusBlock.index < 0 || focusBlock.index >= processing.length) {
+      return;
+    }
+    setSelected(focusBlock.index);
+  }, [focusBlock]);
 
   // The page owns copy/paste shortcuts, so it needs the current selection.
   useEffect(() => {

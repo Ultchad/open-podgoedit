@@ -855,6 +855,15 @@ function fakeWebUsb({
           pos += 4;
           return view.getFloat32(0);
         }
+        if (head === 0xcb) {
+          const view = new DataView(
+            request.buffer,
+            request.byteOffset + pos,
+            8,
+          );
+          pos += 8;
+          return view.getFloat64(0);
+        }
         if (head === 0xcc) {
           return request[pos++];
         }
@@ -1561,6 +1570,12 @@ test('reads the active preset over a fake WebUSB device', async ({ page }) => {
 
   await expect(page.locator('.inspector-model')).toHaveText('Volume');
   await expect(page.locator('.param-row').first()).toContainText('Pedal');
+  // The fixture stores EXP 2 on the Volume block's Pedal parameter. The read
+  // must carry the controller's target block so the inspector shows EXP2;
+  // without `block` in the structure JSON every controller vanished.
+  await expect(
+    page.locator('.param-row').first().locator('.param-controller'),
+  ).toHaveText('EXP2');
 
   // The diagnostics log keeps a copyable trace of the session.
   await expect(page.locator('.diagnostics summary')).toContainText(
@@ -2336,10 +2351,11 @@ test('recalls the clicked slot on the pedal', async ({ page }) => {
 });
 
 /**
- * Leaving a preset with unsaved live changes asks once: save, don't save, or
- * cancel. "Save" stores the current preset (op 71) before the recall.
+ * Leaving a preset with unsaved live changes asks once with three buttons:
+ * Yes (save), No (discard), Cancel (stay). Yes stores the current preset
+ * (op 71) before the recall.
  */
-test('asks save / do not save / cancel when switching with unsaved changes', async ({
+test('asks Yes / No / Cancel when switching with unsaved changes', async ({
   page,
 }) => {
   const fixture = smallSetlist(['Lead A', 'Lead B']);
@@ -2364,24 +2380,23 @@ test('asks save / do not save / cancel when switching with unsaved changes', asy
   await expect(page.locator('.readonly-chip')).toHaveText('unsaved changes');
   await page.getByRole('tab', { name: /User/ }).click();
 
-  const prompts: string[] = [];
   // 1. Cancel keeps the editor on the current preset and sends no recall.
-  page.once('dialog', (dialog) => {
-    prompts.push(dialog.message());
-    void dialog.dismiss();
-  });
   await page.locator('.preset-item').nth(1).click();
+  await expect(page.locator('#unsaved-cancel')).toBeVisible();
+  await expect(page.locator('#unsaved-no')).toBeEnabled();
+  await expect(page.locator('#unsaved-yes')).toBeEnabled();
+  await page.locator('#unsaved-cancel').click();
   await expect(page.locator('.preset-title-name')).toHaveText('US Deluxe Nrm');
-  expect(prompts[0]).toContain('not saved to its slot');
   const afterCancel = await page.evaluate(
     () =>
       (window as unknown as { __podgoRecall?: number[] }).__podgoRecall ?? [],
   );
   expect(afterCancel).toEqual([]);
 
-  // 2. "save" stores the active preset with op 71, then recalls the slot.
-  page.once('dialog', (dialog) => void dialog.accept('save'));
+  // 2. "Yes" stores the active preset with op 71, then recalls the slot.
   await page.locator('.preset-item').nth(1).click();
+  await expect(page.locator('#unsaved-yes')).toBeVisible();
+  await page.locator('#unsaved-yes').click();
   await expect(page.locator('.report.log')).toContainText('Save: stored');
   await expect(page.locator('.report.log')).toContainText(
     'Recall: User 01B after',
@@ -3920,13 +3935,14 @@ test('recalls, renames and colours snapshots on the pedal', async ({ page }) => 
     'LED colour set to palette 8',
   );
 
-  // Select the first processing block, then assign its first parameter to the
-  // Snapshots controller: op 37. EXP/FS are also live-assignable now (op 37
-  // with their wire numbers, removal via op 36), so the menu is not restricted
-  // to Snapshots on a connected preset.
-  await page.locator('.block-tile').first().click();
+  // Select the amp block (its Drive parameter has no controller on this
+  // fixture), then assign it to the Snapshots controller: op 37. EXP/FS are
+  // also live-assignable now (op 37 with their wire numbers, removal via
+  // op 36), so the menu is not restricted to Snapshots on a connected preset.
+  await page.locator('.block-tile').nth(5).click();
   const controller = page.locator('.param-controller').first();
   await expect(controller).toBeVisible();
+  await expect(controller).toHaveAttribute('aria-pressed', 'false');
   await controller.click();
   const controllerMenu = page.getByRole('menu', { name: /Controller for/ });
   await expect(
@@ -3958,7 +3974,8 @@ test('recalls, renames and colours snapshots on the pedal', async ({ page }) => 
   expect(commands[1].fields[92]).toBe(0);
   expect(commands[1].fields[109]).toBe('test1\0');
   expect(commands[2].fields[66]).toBe(8);
-  expect(commands[3].fields[98]).toBe(1);
+  // Block index 5 (the amp) is raw chain index 6.
+  expect(commands[3].fields[98]).toBe(6);
   expect(commands[3].fields[74]).toBe(11);
   expect(commands[3].fields[29]).toBe(true);
 

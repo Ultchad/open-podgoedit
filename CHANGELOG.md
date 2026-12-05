@@ -6,6 +6,15 @@ semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+- **POD Go hardware fixes reported by users.** The parameter-controller menu
+  now offers the full switch set (**FS1–FS8**, **EXP Toe**, **EXP 1/2**);
+  EXP/FS assignments send **min 0 % / max 100 %**; a preset read keeps each
+  controller's target block so footswitch/parameter assignments show up when
+  the preset loads; **Move left** keeps the moved effect selected instead of
+  acting on the source slot (the "one slot too far" report); and leaving a
+  live preset with unsaved changes now asks **Yes / No / Cancel**. See the new
+  [Known issues](README.md#known-issues) list: the FS7/FS8 and EXP Toe numbers
+  are inferred, and the fixes still need a hardware pass.
 - **System info from the WASM badge.** Clicking the **WASM ready** badge opens
   Developer tools → **System info**, showing app/WASM versions, WASM linear
   memory, browser and transport details, plus **Copy info** for bug reports.
