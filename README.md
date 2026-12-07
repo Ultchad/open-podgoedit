@@ -120,11 +120,14 @@ Compared with *POD Go Edit 2.50* (see the
 [roadmap](docs/roadmap.md#official-pod-go-edit-250-features-not-yet-implemented)
 for page references and status):
 
-- **Global EQ** — the official *Window → Global EQ* 5-band parametric EQ
-  (bypass, reset, graph nodes, inspector sliders). It is device-global, not
-  stored in a preset, and this app has no equivalent window yet.
-- **Preferences and device settings** — EXP 2 / FS7-8 jack mode, the FS7/8
-  function, the stereo IR import channel and the Preferences reset.
+- **Global EQ** — a first, offline version now edits `GLOB.EQ` of an imported
+  `.pgb` (enable, bands, Low/High Cut, *Reset flat*), and the backup export
+  writes it back. It is not a live window yet: no graph, no USB read/write,
+  and the pedal is never written. The official *Window → Global EQ* also has
+  draggable band nodes.
+- **Preferences and device settings** — the EXP 2 / FS7-8 jack mode is
+  editable in the same offline dialog; the FS7/8 function, tempo recall and
+  snapshot-edit options still need a protocol capture.
 - **IR library** — importing, exporting, renaming and copying IRs into the
   pedal's 128 slots. Backups keep IR members untouched, but they cannot be
   added or changed here.
@@ -141,6 +144,7 @@ for page references and status):
 **Users**
 - [Connect and read your pedal](docs/user/device-connection.md)
 - [Import & export presets and backups](docs/user/import-export.md)
+- [Global EQ and device settings (offline)](docs/user/global-settings.md)
 - [Manage presets](docs/user/preset-management.md)
 - [Troubleshooting](docs/user/troubleshooting.md)
 

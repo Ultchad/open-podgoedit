@@ -203,6 +203,16 @@ Observed tags and members:
 | `SL00` | `L6Setlist` Factory |
 | `SL01` | `L6Setlist` User |
 
+One fw 2.50 backup (local, not committed) shows the `GLOB` shape used by the
+offline Global settings dialog. `EQ` carries `Enable`, `LowCut`, `LowFreq`,
+`LowGain`, `LowQ`, `MidFreq`, `MidGain`, `MidQ`, `HighFreq`, `HighGain`,
+`HighQ` and `HighCut`; `System` carries `PodGoExp2FSAssign`, `FS78Function`,
+`TempoSelect`, `TempoGlobal` and other device options. The app edits the `EQ`
+values and `PodGoExp2FSAssign` and re-encodes only that member on export. The
+`FS78Function` and `TempoSelect` enumerations are observed but **not mapped**:
+no capture yet ties each numeric value to its menu label. Confidence: observed
+(local backup), write path `ITM`.
+
 Each `L6Setlist` is version 2 and carries `data.meta.name` plus
 `data.presets`: exactly 128 entries. A non-empty entry is the same body as
 `.pgp`'s `data` (`device`, `device_version`, `meta`, `tone`); an empty slot is

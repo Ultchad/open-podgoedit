@@ -104,6 +104,12 @@ export interface EditBackup {
   kind: 'pgb';
   setlists: EditSetlist[];
   globals: Record<string, unknown> | null;
+  /**
+   * True once `applyBackupGlobals` replaced the `GLOB` JSON. Only then does
+   * `serializePgb` re-encode that member; an untouched export keeps it
+   * byte-identical.
+   */
+  globalsChanged?: boolean;
   irCount: number;
   device: number | null;
   deviceVersion: number | null;
@@ -1852,6 +1858,23 @@ export function applyBackupEdits(
   return { ...backup, setlists };
 }
 
+/**
+ * Replace the backup's `GLOB` document.
+ *
+ * Every other member and every unread `GLOB` key is left alone: the caller
+ * passes the merged JSON (see `writeGlobalSettings`). The export re-encodes
+ * this one member; the rest of the container stays byte-identical.
+ */
+export function applyBackupGlobals(
+  backup: EditBackup,
+  globals: Record<string, unknown>,
+): EditBackup {
+  if (!backup.container?.members.some((member) => member.tag === 'GLOB')) {
+    return backup;
+  }
+  return { ...backup, globals, globalsChanged: true };
+}
+
 async function deflate(bytes: Uint8Array): Promise<Uint8Array> {
   if (typeof CompressionStream === 'undefined') {
     throw new Error(
@@ -1898,6 +1921,18 @@ export async function serializePgb(backup: EditBackup): Promise<Uint8Array> {
 
   const members: StoredMember[] = [];
   for (const member of container.members) {
+    if (member.tag === 'GLOB' && backup.globalsChanged && backup.globals) {
+      const plain = encoder.encode(JSON.stringify(backup.globals, null, 1));
+      const compressed = await deflate(plain);
+      members.push({
+        tag: member.tag,
+        reserved: member.reserved,
+        codec: 1,
+        original: plain.length,
+        stored: compressed,
+      });
+      continue;
+    }
     const setlist = setlistByTag.get(member.tag);
     if (!setlist || setlist.stored) {
       members.push({
