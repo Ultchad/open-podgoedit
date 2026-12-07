@@ -1473,6 +1473,39 @@ test('centers the preset list on the loaded preset after it is opened', async ({
     .toBeLessThanOrEqual(8);
 });
 
+test('collapses the librarian to a rail and expands it again', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+
+  const librarian = page.locator('#preset-librarian');
+  const toggle = page.locator('#librarian-collapse');
+  await expect(toggle).toBeVisible();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(librarian.locator('.preset-list')).toBeVisible();
+
+  const expandedWidth = (await librarian.boundingBox())?.width ?? 0;
+
+  await toggle.click();
+  await expect(librarian).toHaveClass(/is-collapsed/);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toHaveAttribute('aria-label', 'Expand preset list');
+  // The body is folded away, not just scrolled out of sight.
+  await expect(librarian.locator('#preset-list-body')).toBeHidden();
+  const railWidth = (await librarian.boundingBox())?.width ?? 0;
+  expect(railWidth).toBeLessThan(expandedWidth / 2);
+  // The editor keeps rendering in the space the list gave up.
+  await expect(page.locator('.block-tile').first()).toBeVisible();
+
+  await toggle.click();
+  await expect(librarian).not.toHaveClass(/is-collapsed/);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(librarian.locator('.preset-list')).toBeVisible();
+  const restoredWidth = (await librarian.boundingBox())?.width ?? 0;
+  expect(Math.abs(restoredWidth - expandedWidth)).toBeLessThanOrEqual(1);
+});
+
 test('shows a drop cue and a landing flash when moving a block', async ({
   page,
 }) => {

@@ -114,6 +114,28 @@ and covered by automatic tests, but has not yet been verified on a POD Go.
 - Live bypass/controller writes, model swaps and Save are capture-backed but
   not all hardware-validated; the app warns before writing.
 
+### Not yet implemented from the official editor
+
+Compared with *POD Go Edit 2.50* (see the
+[roadmap](docs/roadmap.md#official-pod-go-edit-250-features-not-yet-implemented)
+for page references and status):
+
+- **Global EQ** — the official *Window → Global EQ* 5-band parametric EQ
+  (bypass, reset, graph nodes, inspector sliders). It is device-global, not
+  stored in a preset, and this app has no equivalent window yet.
+- **Preferences and device settings** — EXP 2 / FS7-8 jack mode, the FS7/8
+  function, the stereo IR import channel and the Preferences reset.
+- **IR library** — importing, exporting, renaming and copying IRs into the
+  pedal's 128 slots. Backups keep IR members untouched, but they cannot be
+  added or changed here.
+- **Tempo editing** — tap tempo, numeric entry and the *Per Snapshot / Per
+  Preset / Global* recall mode; the app shows the preset tempo read-only.
+- **User Model Defaults** — saving a model's tweaked settings as its default
+  and restoring the factory default.
+- **Cut Block** and **Copy/Paste Snapshot**.
+- **Marketplace, Line 6 account and the integrated updater** — deliberately
+  out of scope, as are multi-device windows (one pedal per tab).
+
 ## Documentation
 
 **Users**

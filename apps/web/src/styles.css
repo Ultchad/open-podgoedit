@@ -464,6 +464,7 @@ button:disabled:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.4rem;
   padding: 0.65rem 0.85rem 0.5rem;
 }
 
@@ -477,6 +478,70 @@ button:disabled:hover {
 .librarian-count {
   color: var(--text-dim);
   font-size: 0.75rem;
+}
+
+/* The body wrapper keeps the tabs and the scrolling list together, so the
+   desktop rail can hide both at once. */
+.librarian-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.librarian-collapse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  margin-left: auto;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.librarian-collapse:hover {
+  background: var(--surface-3);
+  border-color: var(--line-strong);
+  color: #fff;
+}
+
+/* Desktop rail: folding the librarian leaves the title vertical and frees the
+   column for the editor. The phone drawer is unaffected. */
+@media (min-width: 701px) {
+  .workspace.is-librarian-collapsed {
+    grid-template-columns: 2.4rem minmax(0, 1fr);
+  }
+
+  .librarian.is-collapsed .librarian-head {
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.5rem;
+    padding: 0.6rem 0.25rem;
+  }
+
+  .librarian.is-collapsed .librarian-head h2 {
+    writing-mode: vertical-rl;
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+  }
+
+  .librarian.is-collapsed .librarian-count,
+  .librarian.is-collapsed .librarian-body {
+    display: none;
+  }
+
+  .librarian.is-collapsed .librarian-collapse {
+    width: 1.7rem;
+    min-height: 1.7rem;
+    margin-left: 0;
+  }
 }
 
 .setlist-tabs {
@@ -2945,6 +3010,10 @@ dl.save-backup-info dd {
 
   .librarian-head {
     gap: 0.5rem;
+  }
+
+  .librarian-collapse {
+    display: none;
   }
 
   .librarian-close {

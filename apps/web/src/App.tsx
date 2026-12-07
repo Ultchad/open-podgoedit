@@ -454,6 +454,9 @@ export default function App() {
   const [activeSetlist, setActiveSetlist] = useState<SetlistKind>(1);
   /** On a phone the librarian becomes an off-canvas drawer. */
   const [libraryOpen, setLibraryOpen] = useState(false);
+  // Desktop only: fold the librarian into a slim rail. The phone drawer keeps
+  // using `libraryOpen`, so the two states stay independent.
+  const [librarianCollapsed, setLibrarianCollapsed] = useState(false);
   const [loaded, setLoaded] = useState<{
     setlist: SetlistKind;
     slot: number;
@@ -7019,7 +7022,9 @@ export default function App() {
         </p>
       )}
 
-      <div className="workspace">
+      <div
+        className={`workspace${librarianCollapsed ? ' is-librarian-collapsed' : ''}`}
+      >
         {libraryOpen && (
           <button
             type="button"
@@ -7044,6 +7049,8 @@ export default function App() {
           browserSlots={browserSlots}
           open={libraryOpen}
           onClose={() => setLibraryOpen(false)}
+          collapsed={librarianCollapsed}
+          onToggleCollapsed={() => setLibrarianCollapsed((folded) => !folded)}
         />
 
         <section className="editor-pane">
