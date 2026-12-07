@@ -14,6 +14,14 @@ semantic versioning once it reaches 1.0.
 - **Snapshot LED palette swatches.** **Auto** is now a transparent ring instead
   of a white dot, and **Off** is a transparent ring with a slash through it, so
   the two colourless choices are no longer indistinguishable.
+- **Collapsible preset librarian on desktop.** A chevron in the librarian head
+  folds the list into a slim vertical rail and gives the column back to the
+  editor; the phone drawer is unchanged.
+- **Official-editor gap list.** The README and
+  [roadmap](docs/roadmap.md#official-pod-go-edit-250-features-not-yet-implemented)
+  now compare the app with *POD Go Edit 2.50*: Global EQ, Preferences/device
+  settings, the IR library, tempo editing, User Model Defaults, snapshot
+  copy/paste and the out-of-scope Marketplace/account/updater features.
 
 ## [0.4.1] - 2026-12-05
 

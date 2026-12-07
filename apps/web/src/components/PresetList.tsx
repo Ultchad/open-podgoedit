@@ -46,6 +46,10 @@ export interface PresetListProps {
   open?: boolean;
   /** Close the phone drawer. */
   onClose?: () => void;
+  /** Desktop rail state: the list is folded away, leaving a slim column. */
+  collapsed?: boolean;
+  /** Fold or unfold the desktop librarian. */
+  onToggleCollapsed?: () => void;
 }
 
 const NAMES: Record<0 | 1, string> = { 0: 'Factory', 1: 'User' };
@@ -63,6 +67,8 @@ export default function PresetList({
   onMoveSlot,
   open = false,
   onClose,
+  collapsed = false,
+  onToggleCollapsed,
 }: PresetListProps) {
   const entries = setlists[activeSetlist];
   const user = activeSetlist === 1;
@@ -102,7 +108,9 @@ export default function PresetList({
 
   return (
     <aside
-      className={`librarian${open ? ' is-open' : ''}`}
+      className={`librarian${open ? ' is-open' : ''}${
+        collapsed ? ' is-collapsed' : ''
+      }`}
       id="preset-librarian"
       aria-label="Preset librarian"
     >
@@ -113,6 +121,22 @@ export default function PresetList({
             ? `${entries.filter((entry) => entry.name).length}/${entries.length}`
             : '—'}
         </span>
+        {onToggleCollapsed && (
+          <button
+            type="button"
+            className="librarian-collapse"
+            id="librarian-collapse"
+            aria-label={
+              collapsed ? 'Expand preset list' : 'Collapse preset list'
+            }
+            aria-expanded={!collapsed}
+            aria-controls="preset-list-body"
+            title={collapsed ? 'Expand preset list' : 'Collapse preset list'}
+            onClick={onToggleCollapsed}
+          >
+            {collapsed ? '›' : '‹'}
+          </button>
+        )}
         {onClose && (
           <button
             type="button"
@@ -125,68 +149,71 @@ export default function PresetList({
         )}
       </div>
 
-      <div className="setlist-tabs" role="tablist" aria-label="Setlists">
-        {([0, 1] as const).map((kind) => (
-          <button
-            type="button"
-            key={kind}
-            role="tab"
-            aria-selected={activeSetlist === kind}
-            className={activeSetlist === kind ? 'is-active' : ''}
-            onClick={() => onSetlist(kind)}
-          >
-            {NAMES[kind]}
-            {setlists[kind] ? (
-              <span className="tab-count">{setlists[kind]?.length}</span>
-            ) : null}
-          </button>
-        ))}
-      </div>
-
-      {entries === null ? (
-        <p className="librarian-empty">
-          {NAMES[activeSetlist]} setlist not loaded yet.
-          <br />
-          Offline mode fills it on load; connect the pedal to read the real one.
-        </p>
-      ) : (
-        <div
-          ref={listRef}
-          className="preset-list"
-          role="listbox"
-          aria-label={`${NAMES[activeSetlist]} presets`}
-        >
-          {entries.map((entry, position) => {
-            const loaded =
-              loadedSetlist === activeSetlist && entry.slot === loadedSlot;
-            // A subtle rule between banks (01A…01D | 02A…): the pedal groups
-            // four slots per bank, so the list mirrors that rhythm.
-            const newBank = position > 0 && entry.slot % 4 === 0;
-            return (
-              <Fragment key={entry.slot}>
-                {newBank && (
-                  <div className="preset-bank-divider" aria-hidden="true" />
-                )}
-                <PresetRow
-                  kind={activeSetlist}
-                  entry={entry}
-                  loaded={loaded}
-                  user={user}
-                  canRead={canRead}
-                  browser={browserSlots.has(
-                    `${activeSetlist}:${entry.slot}`,
-                  )}
-                  onOpen={() => onOpenSlot(activeSetlist, entry)}
-                  onMenu={(x, y) =>
-                    onContextMenu(activeSetlist, entry, x, y)
-                  }
-                  onMoveSlot={onMoveSlot}
-                />
-              </Fragment>
-            );
-          })}
+      <div className="librarian-body" id="preset-list-body">
+        <div className="setlist-tabs" role="tablist" aria-label="Setlists">
+          {([0, 1] as const).map((kind) => (
+            <button
+              type="button"
+              key={kind}
+              role="tab"
+              aria-selected={activeSetlist === kind}
+              className={activeSetlist === kind ? 'is-active' : ''}
+              onClick={() => onSetlist(kind)}
+            >
+              {NAMES[kind]}
+              {setlists[kind] ? (
+                <span className="tab-count">{setlists[kind]?.length}</span>
+              ) : null}
+            </button>
+          ))}
         </div>
-      )}
+
+        {entries === null ? (
+          <p className="librarian-empty">
+            {NAMES[activeSetlist]} setlist not loaded yet.
+            <br />
+            Offline mode fills it on load; connect the pedal to read the real
+            one.
+          </p>
+        ) : (
+          <div
+            ref={listRef}
+            className="preset-list"
+            role="listbox"
+            aria-label={`${NAMES[activeSetlist]} presets`}
+          >
+            {entries.map((entry, position) => {
+              const loaded =
+                loadedSetlist === activeSetlist && entry.slot === loadedSlot;
+              // A subtle rule between banks (01A…01D | 02A…): the pedal groups
+              // four slots per bank, so the list mirrors that rhythm.
+              const newBank = position > 0 && entry.slot % 4 === 0;
+              return (
+                <Fragment key={entry.slot}>
+                  {newBank && (
+                    <div className="preset-bank-divider" aria-hidden="true" />
+                  )}
+                  <PresetRow
+                    kind={activeSetlist}
+                    entry={entry}
+                    loaded={loaded}
+                    user={user}
+                    canRead={canRead}
+                    browser={browserSlots.has(
+                      `${activeSetlist}:${entry.slot}`,
+                    )}
+                    onOpen={() => onOpenSlot(activeSetlist, entry)}
+                    onMenu={(x, y) =>
+                      onContextMenu(activeSetlist, entry, x, y)
+                    }
+                    onMoveSlot={onMoveSlot}
+                  />
+                </Fragment>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </aside>
   );
 }
