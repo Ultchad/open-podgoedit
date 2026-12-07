@@ -1281,6 +1281,32 @@ test('opens snapshot actions from the right-click menu', async ({ page }) => {
   await chips.nth(2).click({ button: 'right' });
   await expect(menu).toBeVisible();
   await expect(menu).toContainText('SNAPSHOT 3');
+
+  // Auto is a transparent ring; Off is the same ring with a slash through it.
+  const autoSwatch = menu
+    .getByRole('menuitemradio', { name: 'Auto' })
+    .locator('.snapshot-led');
+  await expect(autoSwatch).toHaveClass(/is-auto/);
+  await expect(autoSwatch).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  expect(
+    await autoSwatch.evaluate(
+      (element) => getComputedStyle(element, '::after').content,
+    ),
+  ).toBe('none');
+
+  const offSwatch = menu
+    .getByRole('menuitemradio', { name: 'Off' })
+    .locator('.snapshot-led');
+  await expect(offSwatch).toHaveClass(/is-off/);
+  await expect(offSwatch).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  const offSlash = await offSwatch.evaluate((element) => {
+    const style = getComputedStyle(element, '::after');
+    return { content: style.content, transform: style.transform };
+  });
+  expect(offSlash.content).not.toBe('none');
+  expect(offSlash.content).not.toBe('');
+  expect(offSlash.transform).not.toBe('none');
+
   await menu
     .getByRole('menuitem', { name: 'Use as active snapshot' })
     .click();

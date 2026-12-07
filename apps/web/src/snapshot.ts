@@ -9,12 +9,14 @@
 export interface SnapshotLedColor {
   index: number;
   label: string;
-  /** CSS colour for the swatch; `null` means "no LED". */
+  /** CSS colour for the swatch; `null` means "no colour". */
   color: string | null;
+  /** How a colourless swatch is drawn: an empty ring or a struck-through ring. */
+  swatch?: 'auto' | 'off';
 }
 
 export const SNAPSHOT_LED_COLORS: readonly SnapshotLedColor[] = [
-  { index: 0, label: 'Auto', color: '#e6e6e6' },
+  { index: 0, label: 'Auto', color: null, swatch: 'auto' },
   { index: 1, label: 'White', color: '#ffffff' },
   { index: 2, label: 'Red', color: '#e5484d' },
   { index: 3, label: 'Dark Orange', color: '#c2410c' },
@@ -25,8 +27,16 @@ export const SNAPSHOT_LED_COLORS: readonly SnapshotLedColor[] = [
   { index: 8, label: 'Blue', color: '#3b82f6' },
   { index: 9, label: 'Violet', color: '#8b5cf6' },
   { index: 10, label: 'Pink', color: '#ec4899' },
-  { index: 11, label: 'Off', color: null },
+  { index: 11, label: 'Off', color: null, swatch: 'off' },
 ];
+
+/** Extra class for a swatch: colourless entries keep a ring, Off adds a slash. */
+export function snapshotLedSwatchClass(entry: SnapshotLedColor): string {
+  if (entry.color) {
+    return '';
+  }
+  return entry.swatch === 'off' ? 'is-off' : 'is-auto';
+}
 
 /** Palette entry for an on-wire index, falling back to Auto. */
 export function snapshotLedColor(index: number | null | undefined): SnapshotLedColor {

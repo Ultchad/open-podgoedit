@@ -15,6 +15,7 @@ import { MAX_SNAPSHOT_NAME_LENGTH } from '../presetName';
 import {
   // SNAPSHOT_LED_COLORS,
   snapshotLedColor,
+  snapshotLedSwatchClass,
 } from '../snapshot';
 import type { CatalogModel, PresetStructure, Selection } from '../types';
 import BlockInspector from './BlockInspector';
@@ -539,7 +540,9 @@ export default function PresetView({
                 }}
               >
                 <span
-                  className={`snapshot-led${led.color ? '' : ' is-off'}`}
+                  className={['snapshot-led', snapshotLedSwatchClass(led)]
+                    .filter(Boolean)
+                    .join(' ')}
                   style={led.color ? { background: led.color } : undefined}
                   aria-hidden="true"
                 />
