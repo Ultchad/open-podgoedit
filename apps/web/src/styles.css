@@ -780,6 +780,7 @@ button:disabled:hover {
 }
 
 .snapshot-led {
+  position: relative;
   display: inline-block;
   width: 0.42rem;
   height: 0.42rem;
@@ -789,10 +790,22 @@ button:disabled:hover {
   box-shadow: 0 0 3px rgba(255, 255, 255, 0.35);
 }
 
+.snapshot-led.is-auto,
 .snapshot-led.is-off {
   background: transparent;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--text-dim);
   box-shadow: none;
+}
+
+.snapshot-led.is-off::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: -1px;
+  left: -1px;
+  height: 1px;
+  background: var(--text-dim);
+  transform: rotate(-45deg);
 }
 
 .snapshot-led-picker {

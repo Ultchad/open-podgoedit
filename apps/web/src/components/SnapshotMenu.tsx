@@ -7,7 +7,11 @@
 
 import { useEffect, useRef } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { SNAPSHOT_LED_COLORS, snapshotLedColor } from '../snapshot';
+import {
+  SNAPSHOT_LED_COLORS,
+  snapshotLedColor,
+  snapshotLedSwatchClass,
+} from '../snapshot';
 import type { SnapshotState } from '../types';
 
 interface Props {
@@ -176,7 +180,9 @@ export default function SnapshotMenu({
             onClick={() => run(() => onSetLedColor(entry.index))}
           >
             <span
-              className={`snapshot-led${entry.color ? '' : ' is-off'}`}
+              className={['snapshot-led', snapshotLedSwatchClass(entry)]
+                .filter(Boolean)
+                .join(' ')}
               style={entry.color ? { background: entry.color } : undefined}
               aria-hidden="true"
             />

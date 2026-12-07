@@ -11,6 +11,9 @@ semantic versioning once it reaches 1.0.
   groups `6`, `7` and `8` (0-based: FS7, FS8, EXP Toe) and querying group + 1
   with op 33. The parameter-controller numbers for the same switches remain
   inferred: that capture contains no op-37 assignment.
+- **Snapshot LED palette swatches.** **Auto** is now a transparent ring instead
+  of a white dot, and **Off** is a transparent ring with a slash through it, so
+  the two colourless choices are no longer indistinguishable.
 
 ## [0.4.1] - 2026-12-05
 
