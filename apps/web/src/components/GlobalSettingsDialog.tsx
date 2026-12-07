@@ -71,10 +71,12 @@ export default function GlobalSettingsDialog({
   const [draft, setDraft] = useState<GlobalSettings>(() =>
     readGlobalSettings(globals),
   );
+  const [tab, setTab] = useState<'eq' | 'device'>('eq');
 
   useEffect(() => {
     if (open) {
       setDraft(readGlobalSettings(globals));
+      setTab('eq');
     }
   }, [open, globals]);
 
@@ -120,9 +122,39 @@ export default function GlobalSettingsDialog({
           to keep it. The pedal is not written.
         </p>
 
-        <section className="global-section" aria-labelledby="global-eq-title">
+        <div className="global-tabs" role="tablist" aria-label="Global tabs">
+          <button
+            id="global-tab-eq"
+            type="button"
+            role="tab"
+            aria-selected={tab === 'eq'}
+            aria-controls="global-panel-eq"
+            className={tab === 'eq' ? 'is-active' : ''}
+            onClick={() => setTab('eq')}
+          >
+            Global EQ
+          </button>
+          <button
+            id="global-tab-device"
+            type="button"
+            role="tab"
+            aria-selected={tab === 'device'}
+            aria-controls="global-panel-device"
+            className={tab === 'device' ? 'is-active' : ''}
+            onClick={() => setTab('device')}
+          >
+            Device
+          </button>
+        </div>
+
+        <section
+          id="global-panel-eq"
+          className="global-section"
+          role="tabpanel"
+          aria-labelledby="global-tab-eq"
+          hidden={tab !== 'eq'}
+        >
           <div className="global-section-head">
-            <h3 id="global-eq-title">Global EQ</h3>
             <button
               id="global-eq-reset"
               type="button"
@@ -231,8 +263,13 @@ export default function GlobalSettingsDialog({
           </fieldset>
         </section>
 
-        <section className="global-section" aria-labelledby="global-device-title">
-          <h3 id="global-device-title">Device</h3>
+        <section
+          id="global-panel-device"
+          className="global-section"
+          role="tabpanel"
+          aria-labelledby="global-tab-device"
+          hidden={tab !== 'device'}
+        >
           <label className="global-toggle">
             <input
               id="global-exp2-fs78"

@@ -625,7 +625,11 @@ test('edits Global EQ in an imported backup and exports it in GLOB', async ({
 
   await page.locator('#global-eq-mid-gain').fill('4.5');
   await page.locator('#global-eq-enable').uncheck();
+  await page.getByRole('tab', { name: 'Device' }).click();
+  await expect(page.locator('#global-eq-mid-gain')).toBeHidden();
   await page.locator('#global-exp2-fs78').check();
+  await page.getByRole('tab', { name: 'Global EQ' }).click();
+  await expect(page.locator('#global-eq-mid-gain')).toBeVisible();
   await page.locator('#global-apply').click();
   await expect(dialog).toBeHidden();
   await expect(page.locator('#save-notice')).toContainText(
