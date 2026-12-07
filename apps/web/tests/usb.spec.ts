@@ -1504,6 +1504,23 @@ test('reads the User setlist over a fake WebUSB device', async ({ page }) => {
   // One button handles both directions: it reads Disconnect while connected
   // and returns to Connect after closing the session.
   await expect(page.locator('#connect')).toHaveText('Disconnect');
+  await page.setViewportSize({ width: 320, height: 844 });
+  const headerPositions = await page.locator('.header-actions > button').evaluateAll(
+    (buttons) => buttons.map((button) => {
+      const rect = button.getBoundingClientRect();
+      return {
+        top: rect.top,
+        right: rect.right,
+        clipped: button.scrollWidth > button.clientWidth,
+      };
+    }),
+  );
+  expect(headerPositions).toHaveLength(4);
+  for (const position of headerPositions) {
+    expect(position.top).toBe(headerPositions[0].top);
+    expect(position.right).toBeLessThanOrEqual(320);
+    expect(position.clipped).toBe(false);
+  }
   await page.locator('#connect').click();
   await expect(page.locator('#connect')).toHaveText('Connect');
   await expect(page.locator('.device-card .badge')).toHaveText('No device');

@@ -560,6 +560,38 @@ test.describe('phone layout', () => {
     isMobile: true,
   });
 
+  test('keeps all header actions on one line on narrow screens', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+    await expect(page.getByRole('button', { name: 'Presets' })).toBeVisible();
+
+    for (const width of [320, 345, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const positions = await page.locator('.header-actions > button').evaluateAll(
+        (buttons) => buttons.map((button) => {
+          const rect = button.getBoundingClientRect();
+          return {
+            top: rect.top,
+            left: rect.left,
+            right: rect.right,
+            height: rect.height,
+            clipped: button.scrollWidth > button.clientWidth,
+          };
+        }),
+      );
+      expect(positions).toHaveLength(4);
+      for (const [index, position] of positions.entries()) {
+        expect(position.top).toBe(positions[0].top);
+        expect(position.height).toBeGreaterThanOrEqual(44);
+        expect(position.clipped).toBe(false);
+        expect(position.right).toBeLessThanOrEqual(width);
+        if (index > 0) {
+          expect(position.left).toBeGreaterThanOrEqual(positions[index - 1].right);
+        }
+      }
+    }
+  });
+
   test('opens the preset drawer, closes it on pick, and uses finger targets', async ({
     page,
   }) => {
