@@ -1642,17 +1642,22 @@ button.model-tile.is-blocked {
   cursor: not-allowed;
 }
 
-.connect-dot {
-  width: 8px;
-  height: 8px;
-  margin-left: 0.45rem;
-  border-radius: 50%;
-  flex: none;
-  background: #d9534f;
+/* The connection state is the button outline: red until a pedal answers,
+   green while connected. No separate indicator light. */
+#connect {
+  border-color: #d9534f;
 }
 
-#connect[data-connected='true'] .connect-dot {
-  background: #3fb950;
+#connect[data-connected='true'] {
+  border-color: #3fb950;
+}
+
+#connect:hover:not(:disabled) {
+  border-color: #e06b66;
+}
+
+#connect[data-connected='true']:hover:not(:disabled) {
+  border-color: #56d364;
 }
 
 .model-dot {
@@ -3161,10 +3166,6 @@ dl.save-backup-info dd {
 
   .header-actions #toggle-presets {
     padding-inline: 0;
-  }
-
-  #connect .connect-dot {
-    margin-left: 0.25rem;
   }
 
   .preset-view {
