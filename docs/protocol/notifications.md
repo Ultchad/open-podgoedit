@@ -83,8 +83,8 @@ above 49 was observed.
 | `21` | chain changed | `null` | end of an editor edit burst |
 | `22` | scalar field | `{118: field, 119: value}` | field 16 = tempo BPM, 28 = slot, 124 = 1/2 state |
 | `30` | set parameter | `{98: block, 119: value, 26, 28, 29}` | knob turns; one frame per step |
-| `31` | footswitch assign | `{98: block, 70: footswitch, 79}` | editor bypass assign |
-| `33` | footswitch unassign | `{98: block, 70: footswitch}` | editor unassign |
+| `31` | footswitch assign | `{98: block, 70: group, 79}` | editor bypass assign; group is 0-based |
+| `33` | footswitch unassign | `{98: block, 70: group}` | editor unassign or moving a block off its old switch |
 | `34` | controller assign | `{74: controller, 71: param, 98, 72, 73}` | editor controller assign; `74: 11` is the Snapshots controller (2026-11-24 assignment capture) |
 | `39` | bypass (legacy) | `{98: block, 26: 0}` | once per preset change |
 | `40` | model changed | `{91: model id}` | footswitch transition |
@@ -94,6 +94,12 @@ above 49 was observed.
 | `46` | snapshot state | `{92: index}` | follows `42`, both after op 88 and on a pedal snapshot change |
 | `48` | snapshot LED colour | `{92: index, 66: palette}` | editor snapshot colour (op 98) |
 | `49` | absolute bypass | `{98: block, 59: enabled}` | footswitch; also `null` during snapshots |
+
+`31`/`33` key `70` uses the same **0-based** group as op 56/57: `0`–`7` are
+FS1–FS8 and `8` is the EXP toe switch. The 2026-12-07 capture
+`podgo-webui-a9-p1.pcapng` moved one block through groups `6`, `7` and `8`
+(FS7, FS8, EXP Toe); moving off a switch produced the op-33 notification for
+the old group before the op-31 notification for the new one.
 
 `49` is the pedal's echo of the block's enabled flag: `false` means the effect
 is bypassed. A `set_bypass` write (operation 41, see

@@ -1,6 +1,6 @@
 # Roadmap
 
-Status date: 2026-12-03.
+Status date: 2026-12-07.
 Companion documents: [requirements](architecture/requirements.md),
 [testing strategy](architecture/testing-strategy.md),
 [platform support matrix](architecture/platform-support-matrix.md),
@@ -350,6 +350,29 @@ Remaining:
 
 **Exit criterion:** Android USB permission flow and reads pass against a real
 pedal; the app states which transport is unavailable and why.
+
+## Official POD Go Edit 2.50 features not yet implemented
+
+Comparison date: 2026-12-07, against *POD Go Edit 2.50 Pilot's Guide*
+(pages cited below). This section makes the functional gaps explicit; it does
+not change the scope statements further down. "Global" features come first
+because they are the largest difference from the official application.
+
+| Area | Official behaviour (guide page) | Here | Status |
+|---|---|---|---|
+| **Global EQ** | Dedicated window with a 5-band parametric EQ after all processing, a bypass toggle and a flat reset; band nodes in a graph plus an inspector with Frequency, Gain (±12 dB) and Q for the three middle bands and Low/High Cut shelves. Settings are device-global and are not saved or recalled with a preset or snapshot (pp. 35–36). | **First version (offline).** The **Global** button opens a dialog whose **Global EQ** tab edits the `GLOB.EQ` document of an imported `.pgb`: enable, Low/Mid/High Frequency, Gain and Q, Low/High Cut, and *Reset flat*. The backup export re-encodes `GLOB`. No graph nodes, no read/write over USB, and the pedal is never written. | In progress |
+| **Preferences — Device Settings** | EXP 2 / FS7-8 jack mode, and the FS7/8 function (Stomp 7/8, Bank Up/Down, Preset Up/Down, Snapshot Up/Down); same options as the pedal's *Global Settings > Preferences* (pp. 36–38). | **Partial (offline).** `GLOB.System.PodGoExp2FSAssign` is editable in the same dialog. `FS78Function` and the tempo/snapshot options are read but not editable: their value mapping still needs capture A.12. | In progress |
+| **Preferences — Presets/IRs** | Stereo IR import channel (left, right or sum to mono) and a *Restore Factory Settings* button for the Preferences tabs (p. 36). | No Preferences window. | Blocked (needs the IR library) |
+| **IR library** | Up to 128 IR slots with import, export, rename, copy, paste and drag-and-drop, `.wav` or `.hir`, with stereo files converted to mono (pp. 10–12). | A `.pgb` import/export keeps every `I###` IR member byte-identical, but the app cannot list, add, replace or save IRs, and an IR block cannot pick a new file. | Blocked (needs IR write evidence) |
+| **Tempo editing** | Tap Tempo button (click rhythmically or right-click for a number) and a Tempo Select menu for *Per Snapshot*, *Per Preset* or *Global*; shows `[External]` and disables the controls while following MIDI Clock (pp. 17–18). | The preset tempo is displayed read-only; there is no tap control, numeric entry or recall mode. | Planned |
+| **User Model Defaults** | Right-click a block → *User Default* to store the current model settings as its default; *Factory Default* removes it. UMDs are included in backups and do not affect existing presets (p. 25). | The `UMDS` member of an imported `.pgb` is preserved untouched, but there is no UI to create or remove a UMD. | Blocked (needs UMD write evidence) |
+| **Multi-device windows** | *Devices* menu opens or closes one window per connected POD Go (pp. 3, 7). | One pedal per browser tab; opening a second tab is the workaround. | Out of scope |
+| **Cut Block / Copy & Paste Snapshot** | *Cut Block* removes a block and keeps it on the clipboard; *Copy Snapshot* / *Paste Snapshot* copy one snapshot's contents onto another (pp. 8–9). | Block copy, paste and clear exist (clear is the **None** model); there is no cut, and snapshots can be renamed and coloured but not copied between slots. | Planned (small) |
+| **Marketplace, account and updater** | Marketplace purchase/download, My Account sign-in and computer authorization, premium badges, and an integrated software/firmware updater (pp. 38–40, 66–70). | None of it. | Out of scope |
+
+Equivalents that already exist: the official *About* box maps to
+**Developer tools → System info**, and undo/redo, block copy/paste, snapshot
+rename/LED colour and controller assignment are implemented.
 
 ## Out of scope
 

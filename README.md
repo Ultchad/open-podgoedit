@@ -91,10 +91,12 @@ and covered by automatic tests, but has not yet been verified on a POD Go.
 
 **Awaiting hardware confirmation**
 
-- The parameter-controller menu now lists **EXP Toe** and **FS1–FS8** next to
-  **EXP 1/2**. The FS7/FS8 and EXP Toe controller numbers are inferred, not
-  captured, so those three choices are experimental. FS7/FS8 also require
-  *Global Settings > Switches/Pedals > EXP 2 FS7/8 = FS7/8*.
+- The **bypass** switch menu can assign a block to **FS1–FS8** and **EXP Toe**.
+  A 2026-12-07 capture confirms the wire groups `6`, `7` and `8` for FS7, FS8
+  and EXP Toe. The separate **parameter-controller** menu also lists EXP Toe
+  and FS1–FS8, but those controller numbers are still inferred, not captured,
+  so parameter assignments to FS7/FS8/EXP Toe are experimental. FS7/FS8 also
+  require *Global Settings > Switches/Pedals > EXP 2 FS7/8 = FS7/8*.
 - EXP 1/EXP 2 assignments are sent with **min 0 % / max 100 %** instead of
   inheriting the previous controller's endpoints.
 - A preset read now carries each controller's target block, so bypass and
@@ -112,11 +114,37 @@ and covered by automatic tests, but has not yet been verified on a POD Go.
 - Live bypass/controller writes, model swaps and Save are capture-backed but
   not all hardware-validated; the app warns before writing.
 
+### Not yet implemented from the official editor
+
+Compared with *POD Go Edit 2.50* (see the
+[roadmap](docs/roadmap.md#official-pod-go-edit-250-features-not-yet-implemented)
+for page references and status):
+
+- **Global EQ** — a first, offline version now edits `GLOB.EQ` of an imported
+  `.pgb` (enable, bands, Low/High Cut, *Reset flat*), and the backup export
+  writes it back. It is not a live window yet: no graph, no USB read/write,
+  and the pedal is never written. The official *Window → Global EQ* also has
+  draggable band nodes.
+- **Preferences and device settings** — the EXP 2 / FS7-8 jack mode is
+  editable in the same offline dialog; the FS7/8 function, tempo recall and
+  snapshot-edit options still need a protocol capture.
+- **IR library** — importing, exporting, renaming and copying IRs into the
+  pedal's 128 slots. Backups keep IR members untouched, but they cannot be
+  added or changed here.
+- **Tempo editing** — tap tempo, numeric entry and the *Per Snapshot / Per
+  Preset / Global* recall mode; the app shows the preset tempo read-only.
+- **User Model Defaults** — saving a model's tweaked settings as its default
+  and restoring the factory default.
+- **Cut Block** and **Copy/Paste Snapshot**.
+- **Marketplace, Line 6 account and the integrated updater** — deliberately
+  out of scope, as are multi-device windows (one pedal per tab).
+
 ## Documentation
 
 **Users**
 - [Connect and read your pedal](docs/user/device-connection.md)
 - [Import & export presets and backups](docs/user/import-export.md)
+- [Global EQ and device settings (offline)](docs/user/global-settings.md)
 - [Manage presets](docs/user/preset-management.md)
 - [Troubleshooting](docs/user/troubleshooting.md)
 

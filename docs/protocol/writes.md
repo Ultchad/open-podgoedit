@@ -31,21 +31,25 @@ This page documents the writes this build performs:
   sweep to 0–100 % (the captured Snapshots frame omits them and keeps its
   original shape). The four are unit-tested against the captured bodies but
   are **itm — not yet hardware-validated** from this build. The captured
-  sequence is: an optional
-  **op-33 group query** (`{102: group}`) reads which blocks sit on a switch; the
-  editor then sends **op 56** (`{98 block, 102 group}`) to assign, and the pedal
-  confirms with an **op-31 notification** (`{98, 70: group, 79}`) — `70` matches
-  op 56's `102`, so op 56 is the actual assign write. Removing the assignment is
-  **not** op 56 with a "None" group: the official editor sends a separate
-  **op 57** (`{98 block, 102 group}`) with the group the block currently uses,
-  and the pedal confirms with an **op-33 notification** (`{98, 70: group}`).
-  **Op 36 is the one write that uses command byte `0x0c`** instead of the usual
-  `0x04`; every op-36 frame in `podgo-assign-footswitch.pcapng` and
-  `podgo-snapshots.pcapng` does. Sending `0x04` was the 2026-12-01 failure
-  (pedal acknowledged but kept the controller), so the encoder now emits `0x0c`
-  and is awaiting a hardware retest. Live **assign** (op 56), live **removal**
-  (op 57) and controller **remove** (op 36) are enabled but flagged as
-  unvalidated pending a pedal pass.
+  sequence is: an **op-33 group query** (`{102: index}`) reads which blocks sit
+  on a switch; the editor then sends **op 56** (`{98 block, 102 group}`) to
+  assign, and the pedal confirms with an **op-31 notification**
+  (`{98, 70: group, 79}`) — `70` matches op 56's 0-based `102`, so op 56 is the
+  actual assign write. The 2026-12-07 capture `podgo-webui-a9-p1.pcapng` moves
+  block 2 through groups `6`, `7` and `8`, i.e. **FS7**, **FS8** and **EXP
+  Toe**, and follows each assign with an op-33 query for `group + 1` (`7`, `8`,
+  `9`): the query's `102` is the 1-based `@fs_index`, not the same value as
+  op 56. Removing the assignment is **not** op 56 with a "None" group: the
+  official editor sends a separate **op 57** (`{98 block, 102 group}`) with the
+  group the block currently uses, and the pedal confirms with an **op-33
+  notification** (`{98, 70: group}`). Op 36 and the op-33 query use command
+  byte `0x0c` instead of the usual `0x04`; every op-36 frame in
+  `podgo-assign-footswitch.pcapng` and `podgo-snapshots.pcapng` does, as do the
+  op-33 queries in both footswitch captures. Sending `0x04` was the 2026-12-01
+  failure (pedal acknowledged but kept the controller), so the encoder now
+  emits `0x0c` and is awaiting a hardware retest. Live **assign** (op 56), live
+  **removal** (op 57) and controller **remove** (op 36) are enabled but flagged
+  as unvalidated pending a pedal pass.
 - **Block focus (operation 78) and input/output parameters — new evidence.**
   `podgo-input-parameter.pcapng` and `podgo-output-parameter.pcapng`
   (2026-11-30) show the official editor sending **op 78 `{98: block}`** to
@@ -88,8 +92,8 @@ not independently reproduced).
 | `save_preset` (71) | Implemented, gated | Stores the active preset (current sound) under a User slot; captured from the editor |
 | `recall_preset` (20) | Implemented, gated | Loads a stored slot into the edit buffer, like turning the pedal's knob; answered by status **1** |
 | `set_bypass` (41) | Implemented, gated | `{98: raw block, 59: enabled}`, status **0**, echoed by op 49 |
-| Parameter controller assign (37) / remove (36) | Implemented, gated | `{98, 29, 26, 28, 74, 71}` assigns EXP/FS/Snapshots; EXP/FS also send `72: 0.0, 73: 1.0` for 0–100 %; op 36 removes it with command byte `0x0c`; capture-backed, **not hardware-validated** |
-| Bypass footswitch assign (56) / remove (57) | Implemented, gated | `{98: raw block, 102: group}`; removal is a distinct op 57 from `podgo-official-app-a1-p1.pcapng` (2026-12-04), confirmed by op 31/33 notifications; **not hardware-validated** |
+| Parameter controller assign (37) / remove (36) | Implemented, gated | `{98, 29, 26, 28, 74, 71}` assigns EXP/FS/Snapshots; EXP/FS also send `72: 0.0, 73: 1.0` for 0–100 %; op 36 removes it with command byte `0x0c`; capture-backed, **not hardware-validated**; FS7/FS8/EXP Toe controller numbers (`9`/`10`/`12`) remain inferred |
+| Bypass footswitch assign (56) / remove (57) | Implemented, gated | `{98: raw block, 102: 0-based group}` (`0–7` = FS1–FS8, `8` = EXP Toe); FS7/FS8/toe confirmed by `podgo-webui-a9-p1.pcapng` (2026-12-07); removal is a distinct op 57 from `podgo-official-app-a1-p1.pcapng` (2026-12-04), confirmed by op 31/33 notifications; **not hardware-validated** |
 | `remove_effect` (28, then 78) | Implemented, gated | The official editor sends the pair a few seconds apart; the page chains them |
 | Whole-chain write (op 21) | Implemented, gated | Streams the complete `l6-helix` container; status **1**, **not hardware-validated** |
 | Preset move (chain reorder) | **Disabled in the UI** | The 2026-11-24 op-21 upload crashed the pedal; the encoder now matches the captured offset table, but nothing is sent until a dedicated validation |
@@ -801,6 +805,12 @@ pedal.
   statuses are not reproduced; the sequence numbers of later messages differ
   by one per window as a result. The device accepted the capture's stream, but
   whether it requires the acknowledgements is unknown.
+- `podgo-webui-a9-p1.pcapng` (2026-12-07) confirms the **bypass** group
+  mapping for FS7/FS8/EXP Toe (op 56 groups `6`/`7`/`8`) but contains no op-37
+  frame and no op-34 notification. The parameter-controller numbers for those
+  three switches therefore remain inferred (`3`–`10` = FS1–FS8, `12` = EXP
+  Toe); assigning **Bypass > Switch** is not the same action as assigning a
+  **Controller**.
 - Input/output stages, the looper, model swaps, bypass and whole-chain writes
   are not covered; do not extend the write path to them without new evidence.
 - A failed write is logged with the full frame so a capture can be compared

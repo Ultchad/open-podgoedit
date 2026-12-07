@@ -62,8 +62,10 @@
   manual's "Merge") and clearing one leaves the others. The footer chips
   (`FS1 → Amp`) show the result. On a live preset, choosing a switch sends op 56
   and **None** sends the distinct op 57 with the block's current group. Both are
-  capture-backed but not yet hardware-validated. This is the bypass assignment,
-  separate from a parameter's controller.
+  capture-backed but not yet hardware-validated. On the wire the switch group
+  is 0-based; a 2026-12-07 official-editor capture confirms `6`, `7` and `8`
+  for **FS7**, **FS8** and **EXP Toe**. This is the bypass assignment, separate
+  from a parameter's controller.
 - The chain view lets you enable/disable and reorder blocks where supported.
 - Parameter edits validate against the model definition's min/max.
 - Undo/redo is local to the tab and keeps the **last 50 edits** for the loaded

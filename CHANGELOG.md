@@ -6,6 +6,35 @@ semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+- **Connect state is the button outline.** The red/green dot next to
+  **Connect** is gone; the button itself is outlined red until a pedal answers
+  and green while connected.
+- **FS7/FS8/EXP Toe bypass numbering confirmed.** A 2026-12-07 POD Go Edit
+  capture shows the official editor moving a block's bypass through op-56
+  groups `6`, `7` and `8` (0-based: FS7, FS8, EXP Toe) and querying group + 1
+  with op 33. The parameter-controller numbers for the same switches remain
+  inferred: that capture contains no op-37 assignment.
+- **Snapshot LED palette swatches.** **Auto** is now a transparent ring instead
+  of a white dot, and **Off** is a transparent ring with a slash through it, so
+  the two colourless choices are no longer indistinguishable.
+- **Collapsible preset librarian on desktop.** A chevron in the librarian head
+  folds the list into a slim vertical rail and gives the column back to the
+  editor; the phone drawer is unchanged.
+- **Official-editor gap list.** The README and
+  [roadmap](docs/roadmap.md#official-pod-go-edit-250-features-not-yet-implemented)
+  now compare the app with *POD Go Edit 2.50*: Global EQ, Preferences/device
+  settings, the IR library, tempo editing, User Model Defaults, snapshot
+  copy/paste and the out-of-scope Marketplace/account/updater features.
+- **Global settings window, first version (offline).** **Global** opens a
+  dialog with a **Global EQ** tab that edits the `GLOB` member of an imported
+  `.pgb`: EQ enable, Low/Mid/High frequency, gain
+  and Q, Low/High cut, *Reset flat*, plus the *EXP 2 - FS7/8* jack mode on the
+  **Device** tab. The
+  backup export re-encodes only `GLOB`, keeping every other member and every
+  unedited global key. This is **not** a live window: the pedal is never read
+  or written, and the FS7/8 function/tempo enums still need capture A.12. See
+  [Global settings](docs/user/global-settings.md).
+
 ## [0.4.1] - 2026-12-05
 
 - **POD Go hardware fixes reported by users.** The parameter-controller menu

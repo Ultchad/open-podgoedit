@@ -464,6 +464,7 @@ button:disabled:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.4rem;
   padding: 0.65rem 0.85rem 0.5rem;
 }
 
@@ -477,6 +478,70 @@ button:disabled:hover {
 .librarian-count {
   color: var(--text-dim);
   font-size: 0.75rem;
+}
+
+/* The body wrapper keeps the tabs and the scrolling list together, so the
+   desktop rail can hide both at once. */
+.librarian-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.librarian-collapse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  margin-left: auto;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.librarian-collapse:hover {
+  background: var(--surface-3);
+  border-color: var(--line-strong);
+  color: #fff;
+}
+
+/* Desktop rail: folding the librarian leaves the title vertical and frees the
+   column for the editor. The phone drawer is unaffected. */
+@media (min-width: 701px) {
+  .workspace.is-librarian-collapsed {
+    grid-template-columns: 2.4rem minmax(0, 1fr);
+  }
+
+  .librarian.is-collapsed .librarian-head {
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.5rem;
+    padding: 0.6rem 0.25rem;
+  }
+
+  .librarian.is-collapsed .librarian-head h2 {
+    writing-mode: vertical-rl;
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+  }
+
+  .librarian.is-collapsed .librarian-count,
+  .librarian.is-collapsed .librarian-body {
+    display: none;
+  }
+
+  .librarian.is-collapsed .librarian-collapse {
+    width: 1.7rem;
+    min-height: 1.7rem;
+    margin-left: 0;
+  }
 }
 
 .setlist-tabs {
@@ -780,6 +845,7 @@ button:disabled:hover {
 }
 
 .snapshot-led {
+  position: relative;
   display: inline-block;
   width: 0.42rem;
   height: 0.42rem;
@@ -789,10 +855,22 @@ button:disabled:hover {
   box-shadow: 0 0 3px rgba(255, 255, 255, 0.35);
 }
 
+.snapshot-led.is-auto,
 .snapshot-led.is-off {
   background: transparent;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--text-dim);
   box-shadow: none;
+}
+
+.snapshot-led.is-off::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: -1px;
+  left: -1px;
+  height: 1px;
+  background: var(--text-dim);
+  transform: rotate(-45deg);
 }
 
 .snapshot-led-picker {
@@ -1564,17 +1642,22 @@ button.model-tile.is-blocked {
   cursor: not-allowed;
 }
 
-.connect-dot {
-  width: 8px;
-  height: 8px;
-  margin-left: 0.45rem;
-  border-radius: 50%;
-  flex: none;
-  background: #d9534f;
+/* The connection state is the button outline: red until a pedal answers,
+   green while connected. No separate indicator light. */
+#connect {
+  border-color: #d9534f;
 }
 
-#connect[data-connected='true'] .connect-dot {
-  background: #3fb950;
+#connect[data-connected='true'] {
+  border-color: #3fb950;
+}
+
+#connect:hover:not(:disabled) {
+  border-color: #e06b66;
+}
+
+#connect[data-connected='true']:hover:not(:disabled) {
+  border-color: #56d364;
 }
 
 .model-dot {
@@ -2022,6 +2105,113 @@ dl.save-backup-info dd {
   margin-top: 0.2rem;
 }
 
+/* --- global settings dialog --------------------------------------------- */
+
+.global-dialog {
+  width: min(40rem, 100%);
+}
+
+.global-tabs {
+  display: flex;
+  gap: 0.35rem;
+  padding: 0 1rem 0.6rem;
+}
+
+.global-tabs button {
+  flex: 1;
+  min-height: 1.8rem;
+  padding: 0.25rem 0.4rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 0.78rem;
+}
+
+.global-tabs button.is-active {
+  border-color: var(--line-strong);
+  background: var(--surface-3);
+  color: #fff;
+}
+
+.global-section {
+  padding: 0 1rem 0.85rem;
+}
+
+.global-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-bottom: 0.4rem;
+}
+
+.global-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.1rem 0 0.5rem;
+  color: var(--text-soft);
+  font-size: 0.82rem;
+}
+
+.global-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--amber);
+}
+
+.global-band {
+  margin: 0 0 0.65rem;
+  padding: 0.45rem 0.6rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.global-band legend {
+  padding: 0 0.3rem;
+  color: var(--text-dim);
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.global-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.global-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  color: var(--text-dim);
+  font-size: 0.7rem;
+}
+
+.global-fields input {
+  width: 100%;
+  padding: 0.25rem 0.35rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface-3);
+  color: #e6e6e6;
+  font: inherit;
+  font-size: 0.8rem;
+}
+
+.global-note {
+  margin: 0.4rem 0 0;
+  color: var(--text-dim);
+  font-size: 0.72rem;
+}
+
+@media (max-width: 700px) {
+  .global-fields {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 /* --- preset actions dialog ---------------------------------------------- */
 
 .preset-actions {
@@ -2279,8 +2469,7 @@ dl.save-backup-info dd {
   margin: 0.4rem 1rem 0.15rem;
 }
 
-/* Keep the longer label on one line; the mobile grid already gives every
-   header action the same width. */
+/* Keep the longer label on one line. */
 #import-edit-file {
   white-space: nowrap;
   overflow: hidden;
@@ -2601,7 +2790,7 @@ dl.save-backup-info dd {
     align-items: flex-start;
   }
 
-  /* Three columns keep Connect/Save/New and Import/WASM/GitHub tidy on phones. */
+  /* The preset drawer button is hidden above the phone breakpoint. */
   .header-actions {
     width: 100%;
     display: grid;
@@ -2639,8 +2828,7 @@ dl.save-backup-info dd {
     white-space: nowrap;
   }
 
-  /* "Import/Export" is longer than the other labels; keep it on one line and
-     the same size as the Connect/Presets buttons in the 3-column grid. */
+  /* Keep the longer label on one line in the header grid. */
   #import-edit-file {
     font-size: 0.7rem;
     padding-inline: 0.2rem;
@@ -2934,6 +3122,10 @@ dl.save-backup-info dd {
     gap: 0.5rem;
   }
 
+  .librarian-collapse {
+    display: none;
+  }
+
   .librarian-close {
     display: inline-flex;
     margin-left: 0.25rem;
@@ -2959,6 +3151,21 @@ dl.save-backup-info dd {
 
   .presets-toggle {
     display: inline-flex;
+  }
+
+  .header-actions {
+    grid-template-columns: 44px auto auto auto;
+    gap: 0.25rem;
+  }
+
+  .header-actions .toolbar-button {
+    padding-inline: 0.35rem;
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+
+  .header-actions #toggle-presets {
+    padding-inline: 0;
   }
 
   .preset-view {

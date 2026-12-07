@@ -157,9 +157,16 @@ function rawMember(tag: string, bytes: Buffer): Member {
   return { tag, stored: bytes, codec: 0, original: bytes.length };
 }
 
+const DEFAULT_TEST_GLOBALS = {
+  DSP: { AmpOutSource: 1 },
+  System: { TempoGlobal: 120 },
+  Tuner: { Output: 0, RefFreq: 440 },
+};
+
 function buildPgb(
   setlists: { name: string; presets: unknown[] }[],
   extras: Member[] = [],
+  globals: Record<string, unknown> = DEFAULT_TEST_GLOBALS,
 ): Buffer {
   const members: Member[] = [
     {
@@ -168,11 +175,7 @@ function buildPgb(
       codec: 0,
       original: 13,
     },
-    member('GLOB', {
-      DSP: { AmpOutSource: 1 },
-      System: { TempoGlobal: 120 },
-      Tuner: { Output: 0, RefFreq: 440 },
-    }),
+    member('GLOB', globals),
     ...setlists.map((setlist, index) =>
       member(`SL0${index}`, setlistDocument(setlist.name, setlist.presets)),
     ),
@@ -555,6 +558,119 @@ test('exports a .pgb with the edited slot and untouched members', async ({
   await expect(page.locator('#import-detail')).toContainText('User Lead');
   await page.locator('#import-open').click();
   await expect(page.locator('.preset-title-name')).toHaveText('User Lead');
+});
+
+test('edits Global EQ in an imported backup and exports it in GLOB', async ({
+  page,
+}) => {
+  const globals = {
+    DSP: { AmpOutSource: 1, MasterVolSelect: 0 },
+    EQ: {
+      Enable: true,
+      LowCut: 19.9,
+      LowFreq: 110,
+      LowGain: 0,
+      LowQ: 0.707,
+      MidFreq: 2000,
+      MidGain: 0,
+      MidQ: 0.707,
+      HighFreq: 8000,
+      HighGain: 0,
+      HighQ: 0.707,
+      HighCut: 20100,
+    },
+    System: { PodGoExp2FSAssign: false, TempoGlobal: 120 },
+    Tuner: { Output: 0, RefFreq: 440 },
+  };
+  const pgb = buildPgb(
+    [
+      { name: 'Factory', presets: [presetBody('Factory Clean')] },
+      { name: 'User', presets: [{}, {}, {}, {}, {}, presetBody('User Lead')] },
+    ],
+    [],
+    globals,
+  );
+
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  await expect(page.locator('#global-settings')).toBeDisabled();
+
+  await page.locator('#import-edit-file').click();
+  await page.locator('#import-file').setInputFiles({
+    name: 'backup.pgb',
+    mimeType: 'application/octet-stream',
+    buffer: pgb,
+  });
+  await expect(page.locator('.import-setlist-tab')).toHaveCount(2, {
+    timeout: 30000,
+  });
+  await page.locator('.import-setlist-tab').nth(1).click();
+  await page.locator('.import-slot[data-slot="5"]').click();
+  await page.locator('#import-open').click();
+
+  // Global settings only exist in the backup's GLOB member, so the header
+  // button unlocks once a .pgb is open.
+  await expect(page.locator('#global-settings')).toBeEnabled();
+  await page.locator('#global-settings').click();
+  const dialog = page.getByRole('dialog', { name: 'Global settings' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('The pedal is not written');
+  await expect(page.locator('#global-eq-mid-gain')).toHaveValue('0');
+
+  // A read of the real fw 2.50 GLOB gives the flat defaults; the flat reset
+  // must restore them.
+  await page.locator('#global-eq-low-gain').fill('3');
+  await page.locator('#global-eq-reset').click();
+  await expect(page.locator('#global-eq-low-gain')).toHaveValue('0');
+
+  await page.locator('#global-eq-mid-gain').fill('4.5');
+  await page.locator('#global-eq-enable').uncheck();
+  await page.getByRole('tab', { name: 'Device' }).click();
+  await expect(page.locator('#global-eq-mid-gain')).toBeHidden();
+  await page.locator('#global-exp2-fs78').check();
+  await page.getByRole('tab', { name: 'Global EQ' }).click();
+  await expect(page.locator('#global-eq-mid-gain')).toBeVisible();
+  await page.locator('#global-apply').click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#save-notice')).toContainText(
+    'Global settings updated',
+  );
+
+  await page.locator('#import-edit-file').click();
+  await page.locator('#ie-mode-export').click();
+  await page
+    .locator('.export-scope label', { hasText: 'Backup (.pgb)' })
+    .locator('input[type="radio"]')
+    .check();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#export-scope').click(),
+  ]);
+  const exported = readFileSync((await download.path()) ?? '');
+  const original = readPgbMembers(pgb);
+  const rebuilt = readPgbMembers(exported);
+
+  // Only GLOB and the source setlist are recompressed; the other members
+  // keep their stored bytes.
+  for (const tag of ['SLNM', 'SL00']) {
+    const before = original.members.find((member) => member.tag === tag);
+    const after = rebuilt.members.find((member) => member.tag === tag);
+    expect(after?.stored.equals(before?.stored ?? Buffer.alloc(0))).toBe(true);
+  }
+
+  const glob = rebuilt.members.find((member) => member.tag === 'GLOB');
+  expect(glob?.codec).toBe(1);
+  const document = JSON.parse(
+    inflateSync(glob?.stored ?? Buffer.alloc(0)).toString('utf8'),
+  );
+  expect(document.EQ.MidGain).toBeCloseTo(4.5, 6);
+  expect(document.EQ.Enable).toBe(false);
+  expect(document.EQ.LowGain).toBe(0);
+  expect(document.System.PodGoExp2FSAssign).toBe(true);
+  // Keys the dialog does not edit survive the merge.
+  expect(document.DSP.MasterVolSelect).toBe(0);
+  expect(document.System.TempoGlobal).toBe(120);
+  expect(document.Tuner.RefFreq).toBe(440);
 });
 
 test('shows the unofficial-project disclaimer', async ({ page }) => {

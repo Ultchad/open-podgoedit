@@ -560,6 +560,38 @@ test.describe('phone layout', () => {
     isMobile: true,
   });
 
+  test('keeps all header actions on one line on narrow screens', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+    await expect(page.getByRole('button', { name: 'Presets' })).toBeVisible();
+
+    for (const width of [320, 345, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const positions = await page.locator('.header-actions > button').evaluateAll(
+        (buttons) => buttons.map((button) => {
+          const rect = button.getBoundingClientRect();
+          return {
+            top: rect.top,
+            left: rect.left,
+            right: rect.right,
+            height: rect.height,
+            clipped: button.scrollWidth > button.clientWidth,
+          };
+        }),
+      );
+      expect(positions).toHaveLength(4);
+      for (const [index, position] of positions.entries()) {
+        expect(position.top).toBe(positions[0].top);
+        expect(position.height).toBeGreaterThanOrEqual(44);
+        expect(position.clipped).toBe(false);
+        expect(position.right).toBeLessThanOrEqual(width);
+        if (index > 0) {
+          expect(position.left).toBeGreaterThanOrEqual(positions[index - 1].right);
+        }
+      }
+    }
+  });
+
   test('opens the preset drawer, closes it on pick, and uses finger targets', async ({
     page,
   }) => {
@@ -1281,6 +1313,32 @@ test('opens snapshot actions from the right-click menu', async ({ page }) => {
   await chips.nth(2).click({ button: 'right' });
   await expect(menu).toBeVisible();
   await expect(menu).toContainText('SNAPSHOT 3');
+
+  // Auto is a transparent ring; Off is the same ring with a slash through it.
+  const autoSwatch = menu
+    .getByRole('menuitemradio', { name: 'Auto' })
+    .locator('.snapshot-led');
+  await expect(autoSwatch).toHaveClass(/is-auto/);
+  await expect(autoSwatch).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  expect(
+    await autoSwatch.evaluate(
+      (element) => getComputedStyle(element, '::after').content,
+    ),
+  ).toBe('none');
+
+  const offSwatch = menu
+    .getByRole('menuitemradio', { name: 'Off' })
+    .locator('.snapshot-led');
+  await expect(offSwatch).toHaveClass(/is-off/);
+  await expect(offSwatch).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  const offSlash = await offSwatch.evaluate((element) => {
+    const style = getComputedStyle(element, '::after');
+    return { content: style.content, transform: style.transform };
+  });
+  expect(offSlash.content).not.toBe('none');
+  expect(offSlash.content).not.toBe('');
+  expect(offSlash.transform).not.toBe('none');
+
   await menu
     .getByRole('menuitem', { name: 'Use as active snapshot' })
     .click();
@@ -1445,6 +1503,39 @@ test('centers the preset list on the loaded preset after it is opened', async ({
       }),
     )
     .toBeLessThanOrEqual(8);
+});
+
+test('collapses the librarian to a rail and expands it again', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+
+  const librarian = page.locator('#preset-librarian');
+  const toggle = page.locator('#librarian-collapse');
+  await expect(toggle).toBeVisible();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(librarian.locator('.preset-list')).toBeVisible();
+
+  const expandedWidth = (await librarian.boundingBox())?.width ?? 0;
+
+  await toggle.click();
+  await expect(librarian).toHaveClass(/is-collapsed/);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toHaveAttribute('aria-label', 'Expand preset list');
+  // The body is folded away, not just scrolled out of sight.
+  await expect(librarian.locator('#preset-list-body')).toBeHidden();
+  const railWidth = (await librarian.boundingBox())?.width ?? 0;
+  expect(railWidth).toBeLessThan(expandedWidth / 2);
+  // The editor keeps rendering in the space the list gave up.
+  await expect(page.locator('.block-tile').first()).toBeVisible();
+
+  await toggle.click();
+  await expect(librarian).not.toHaveClass(/is-collapsed/);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(librarian.locator('.preset-list')).toBeVisible();
+  const restoredWidth = (await librarian.boundingBox())?.width ?? 0;
+  expect(Math.abs(restoredWidth - expandedWidth)).toBeLessThanOrEqual(1);
 });
 
 test('shows a drop cue and a landing flash when moving a block', async ({

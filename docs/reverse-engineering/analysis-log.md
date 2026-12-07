@@ -664,3 +664,30 @@ output is invented; unavailable tools are recorded as limitations.
   `U` for every one of these writes' behaviour on hardware from this build.
 - **Next:** hardware pass for ops 36/37/40/41/28/78/71/56/57 and op 21; capture
   the official editor's op 40 and the Web UI's op 56.
+
+## 2026-12-07 — capture A.9: bypass groups for FS7/FS8/EXP Toe
+
+- **Tool:** `tools/podgo-capture.py` (`summary`, `events`) plus a small
+  write-frame decoder (command byte at payload offset 11, MessagePack body at
+  offset 24).
+- **Input:** `reverse/captures/podgo-webui-a9-p1.pcapng` (official POD Go Edit,
+  fw 2.50, 32.8 s, 218 data transfers).
+- **Action:** move one block's bypass from FS7 to FS8 to the expression toe.
+- **Result:** the three assigns are op 56 `{98: 2, 102: 6/7/8}`, each answered
+  by op 31 `{98: 2, 70: 6/7/8, 79: true}`; each is followed by an op-33 query
+  with `102: 7/8/9`, and moving off a switch also emits op 33 for the old
+  group. Key `102` in op 56/57 (and `70` in op 31/33) is 0-based: `0–7` =
+  FS1–FS8, `8` = EXP Toe. The op-33 query uses the 1-based `@fs_index`
+  (`group + 1`). Both the op-33 queries and op 36 use command byte `0x0c`, not
+  `0x04`.
+- **Missing:** no op-37 write and no op-34 notification, so the
+  parameter-controller numbers for FS7/FS8/EXP Toe (`9`/`10`/`12`, inferred)
+  are not confirmed. The capture exercised **Bypass > Switch**, not
+  **Controller**.
+- **Interpretation:** the bypass map and its wire encoding are now confirmed
+  for the last three switch groups; the controller assignment still needs a
+  dedicated capture.
+- **Confidence:** `C` for the bypass groups and notification pairing; `U` for
+  FS7/FS8/EXP Toe controller numbers.
+- **Next:** capture the official editor assigning a **parameter** to FS7, FS8
+  and EXP Toe (op 37 / op 34) as A.10.

@@ -91,6 +91,7 @@ import { validatePresetName, validateSnapshotName } from './presetName';
 import { useInstallPrompt } from './useInstallPrompt';
 import {
   applyBackupEdits,
+  applyBackupGlobals,
   backupFileName,
   clonePreset,
   hasImportedSnapshotParam,
@@ -136,6 +137,7 @@ import SavePresetDialog, {
   type SaveBackup,
 } from './components/SavePresetDialog';
 import SystemInfo from './components/SystemInfo';
+import GlobalSettingsDialog from './components/GlobalSettingsDialog';
 import UnsavedChangesDialog from './components/UnsavedChangesDialog';
 
 /** Handle for the background event-channel poller. */
@@ -454,6 +456,9 @@ export default function App() {
   const [activeSetlist, setActiveSetlist] = useState<SetlistKind>(1);
   /** On a phone the librarian becomes an off-canvas drawer. */
   const [libraryOpen, setLibraryOpen] = useState(false);
+  // Desktop only: fold the librarian into a slim rail. The phone drawer keeps
+  // using `libraryOpen`, so the two states stay independent.
+  const [librarianCollapsed, setLibrarianCollapsed] = useState(false);
   const [loaded, setLoaded] = useState<{
     setlist: SetlistKind;
     slot: number;
@@ -572,6 +577,8 @@ export default function App() {
    * copied verbatim and only the edited setlist slot is rewritten.
    */
   const [importedBackup, setImportedBackup] = useState<EditBackup | null>(null);
+  /** Global EQ / device settings window, from the imported backup's `GLOB`. */
+  const [globalOpen, setGlobalOpen] = useState(false);
   /** User slot the imported backup's preset was opened into. */
   const [backupExportKey, setBackupExportKey] = useState<string | null>(null);
   const [backupExportBusy, setBackupExportBusy] = useState(false);
@@ -4733,7 +4740,26 @@ export default function App() {
   }
 
   /**
-   * Download the imported `.pgb` with the working draft in its original slot.
+   * Keep the Global settings draft on the imported backup, so the next
+   * Backup (.pgb) export writes it into `GLOB`.
+   */
+  function applyGlobalSettings(globals: Record<string, unknown>): void {
+    setGlobalOpen(false);
+    if (!importedBackup) {
+      return;
+    }
+    setImportedBackup(applyBackupGlobals(importedBackup, globals));
+    appendLog('Global settings: updated the imported backup copy (GLOB).');
+    setSaveNotice({
+      kind: 'info',
+      text:
+        'Global settings updated in this tab. Export Backup (.pgb) from ' +
+        'Import/Export to write them into the file.',
+    });
+  }
+
+  /**
+   * Rebuild the imported backup with the edited preset in its slot.
    *
    * Every other member keeps its stored bytes, so impulse responses, globals
    * and unknown members survive. Only the source setlist is re-serialized and
@@ -6928,10 +6954,23 @@ export default function App() {
             className="toolbar-button presets-toggle"
             aria-expanded={libraryOpen}
             aria-controls="preset-librarian"
+            aria-label="Presets"
             title="Show or hide the preset list"
             onClick={() => setLibraryOpen((open) => !open)}
           >
-            Presets
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1" />
+            </svg>
           </button>
           <button
             id="connect"
@@ -6953,7 +6992,21 @@ export default function App() {
             onClick={() => void (connected ? disconnect() : connect())}
           >
             {connected ? 'Disconnect' : 'Connect'}
-            <span className="connect-dot" aria-hidden="true" />            
+          </button>
+
+          <button
+            id="global-settings"
+            type="button"
+            className="toolbar-button"
+            disabled={!importedBackup?.globals}
+            onClick={() => setGlobalOpen(true)}
+            title={
+              importedBackup?.globals
+                ? "Edit the imported backup's Global EQ and EXP 2/FS7-8 setting (offline)"
+                : 'Import a .pgb backup to edit its global settings; the pedal is not written'
+            }
+          >
+            Global
           </button>
 
           <button
@@ -7019,7 +7072,9 @@ export default function App() {
         </p>
       )}
 
-      <div className="workspace">
+      <div
+        className={`workspace${librarianCollapsed ? ' is-librarian-collapsed' : ''}`}
+      >
         {libraryOpen && (
           <button
             type="button"
@@ -7044,6 +7099,8 @@ export default function App() {
           browserSlots={browserSlots}
           open={libraryOpen}
           onClose={() => setLibraryOpen(false)}
+          collapsed={librarianCollapsed}
+          onToggleCollapsed={() => setLibrarianCollapsed((folded) => !folded)}
         />
 
         <section className="editor-pane">
@@ -7473,6 +7530,13 @@ export default function App() {
             : []
         }
         onExportPlaylist={exportPlaylist}
+      />
+
+      <GlobalSettingsDialog
+        open={globalOpen}
+        globals={importedBackup?.globals ?? null}
+        onClose={() => setGlobalOpen(false)}
+        onApply={applyGlobalSettings}
       />
 
       <PresetActionsDialog
