@@ -6994,7 +6994,7 @@ export default function App() {
                 : 'Import a .pgb backup to edit its global settings; the pedal is not written'
             }
           >
-            Global EQ
+            Global
           </button>
 
           <button

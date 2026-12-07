@@ -1,6 +1,6 @@
 # Global settings (offline, from a backup)
 
-The **Global EQ** button in the header edits the device-global settings stored
+The **Global** button in the header edits the device-global settings stored
 in an imported `.pgb` backup. This is a first, offline version: it changes the
 backup copy in the browser tab, and **never writes the pedal**.
 
@@ -11,12 +11,14 @@ editor can only reach them through a backup that POD Go Edit exported:
 
 1. In POD Go Edit, use **File → Create Backup** and save the `.pgb`.
 2. In this app, open **Import/Export → Import** and choose that `.pgb`.
-3. Open any preset from the backup. The **Global EQ** button unlocks.
+3. Open any preset from the backup. The **Global** button unlocks.
 
 Without a backup the button stays disabled, because there is no global state to
 read or write yet.
 
 ## What you can change
+
+The dialog has two tabs: **Global EQ** and **Device**.
 
 - **Global EQ active** — the bypass toggle.
 - **Low / Mid / High** — Frequency (Hz), Gain (dB, ±12) and Q for the three
