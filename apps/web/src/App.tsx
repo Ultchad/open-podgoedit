@@ -6992,7 +6992,6 @@ export default function App() {
             onClick={() => void (connected ? disconnect() : connect())}
           >
             {connected ? 'Disconnect' : 'Connect'}
-            <span className="connect-dot" aria-hidden="true" />            
           </button>
 
           <button
