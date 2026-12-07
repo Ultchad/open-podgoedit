@@ -2100,6 +2100,103 @@ dl.save-backup-info dd {
   margin-top: 0.2rem;
 }
 
+/* --- global settings dialog --------------------------------------------- */
+
+.global-dialog {
+  width: min(40rem, 100%);
+}
+
+.global-section {
+  padding: 0 1rem 0.85rem;
+}
+
+.global-section h3 {
+  margin: 0 0 0.5rem;
+  color: var(--text-soft);
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.global-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.4rem;
+}
+
+.global-section-head h3 {
+  margin: 0;
+}
+
+.global-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.1rem 0 0.5rem;
+  color: var(--text-soft);
+  font-size: 0.82rem;
+}
+
+.global-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--amber);
+}
+
+.global-band {
+  margin: 0 0 0.65rem;
+  padding: 0.45rem 0.6rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.global-band legend {
+  padding: 0 0.3rem;
+  color: var(--text-dim);
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.global-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.global-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  color: var(--text-dim);
+  font-size: 0.7rem;
+}
+
+.global-fields input {
+  width: 100%;
+  padding: 0.25rem 0.35rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface-3);
+  color: #e6e6e6;
+  font: inherit;
+  font-size: 0.8rem;
+}
+
+.global-note {
+  margin: 0.4rem 0 0;
+  color: var(--text-dim);
+  font-size: 0.72rem;
+}
+
+@media (max-width: 700px) {
+  .global-fields {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 /* --- preset actions dialog ---------------------------------------------- */
 
 .preset-actions {

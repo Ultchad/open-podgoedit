@@ -22,6 +22,13 @@ semantic versioning once it reaches 1.0.
   now compare the app with *POD Go Edit 2.50*: Global EQ, Preferences/device
   settings, the IR library, tempo editing, User Model Defaults, snapshot
   copy/paste and the out-of-scope Marketplace/account/updater features.
+- **Global settings window, first version (offline).** **Global EQ** edits the
+  `GLOB` member of an imported `.pgb`: EQ enable, Low/Mid/High frequency, gain
+  and Q, Low/High cut, *Reset flat*, plus the *EXP 2 - FS7/8* jack mode. The
+  backup export re-encodes only `GLOB`, keeping every other member and every
+  unedited global key. This is **not** a live window: the pedal is never read
+  or written, and the FS7/8 function/tempo enums still need capture A.12. See
+  [Global settings](docs/user/global-settings.md).
 
 ## [0.4.1] - 2026-12-05
 

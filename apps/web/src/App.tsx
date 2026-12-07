@@ -91,6 +91,7 @@ import { validatePresetName, validateSnapshotName } from './presetName';
 import { useInstallPrompt } from './useInstallPrompt';
 import {
   applyBackupEdits,
+  applyBackupGlobals,
   backupFileName,
   clonePreset,
   hasImportedSnapshotParam,
@@ -136,6 +137,7 @@ import SavePresetDialog, {
   type SaveBackup,
 } from './components/SavePresetDialog';
 import SystemInfo from './components/SystemInfo';
+import GlobalSettingsDialog from './components/GlobalSettingsDialog';
 import UnsavedChangesDialog from './components/UnsavedChangesDialog';
 
 /** Handle for the background event-channel poller. */
@@ -575,6 +577,8 @@ export default function App() {
    * copied verbatim and only the edited setlist slot is rewritten.
    */
   const [importedBackup, setImportedBackup] = useState<EditBackup | null>(null);
+  /** Global EQ / device settings window, from the imported backup's `GLOB`. */
+  const [globalOpen, setGlobalOpen] = useState(false);
   /** User slot the imported backup's preset was opened into. */
   const [backupExportKey, setBackupExportKey] = useState<string | null>(null);
   const [backupExportBusy, setBackupExportBusy] = useState(false);
@@ -4736,7 +4740,26 @@ export default function App() {
   }
 
   /**
-   * Download the imported `.pgb` with the working draft in its original slot.
+   * Keep the Global settings draft on the imported backup, so the next
+   * Backup (.pgb) export writes it into `GLOB`.
+   */
+  function applyGlobalSettings(globals: Record<string, unknown>): void {
+    setGlobalOpen(false);
+    if (!importedBackup) {
+      return;
+    }
+    setImportedBackup(applyBackupGlobals(importedBackup, globals));
+    appendLog('Global settings: updated the imported backup copy (GLOB).');
+    setSaveNotice({
+      kind: 'info',
+      text:
+        'Global settings updated in this tab. Export Backup (.pgb) from ' +
+        'Import/Export to write them into the file.',
+    });
+  }
+
+  /**
+   * Rebuild the imported backup with the edited preset in its slot.
    *
    * Every other member keeps its stored bytes, so impulse responses, globals
    * and unknown members survive. Only the source setlist is re-serialized and
@@ -6960,6 +6983,21 @@ export default function App() {
           </button>
 
           <button
+            id="global-settings"
+            type="button"
+            className="toolbar-button"
+            disabled={!importedBackup?.globals}
+            onClick={() => setGlobalOpen(true)}
+            title={
+              importedBackup?.globals
+                ? "Edit the imported backup's Global EQ and EXP 2/FS7-8 setting (offline)"
+                : 'Import a .pgb backup to edit its global settings; the pedal is not written'
+            }
+          >
+            Global EQ
+          </button>
+
+          <button
             id="import-edit-file"
             type="button"
             className="toolbar-button"
@@ -7480,6 +7518,13 @@ export default function App() {
             : []
         }
         onExportPlaylist={exportPlaylist}
+      />
+
+      <GlobalSettingsDialog
+        open={globalOpen}
+        globals={importedBackup?.globals ?? null}
+        onClose={() => setGlobalOpen(false)}
+        onApply={applyGlobalSettings}
       />
 
       <PresetActionsDialog
