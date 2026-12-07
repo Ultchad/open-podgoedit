@@ -1,8 +1,9 @@
 # Capture catalogue
 
 Every protocol claim in this repository points at a file here. Files live in
-`reverse/exports/` (gitignored: they may contain personal preset names) and
-the derived fixtures in `fixtures/`.
+`reverse/captures/` (newest) and `reverse/exports/` (older), both gitignored
+because they may contain personal preset names; derived fixtures live in
+`fixtures/`.
 
 | File | Taken | Content | Used by |
 |---|---|---|---|
@@ -16,6 +17,26 @@ the derived fixtures in `fixtures/`.
 | `podgo-move-preset.pcapng` | | preset move between slots | librarian |
 | `podgo-move-effect.pcapng` | | two op-21 chain uploads after drags | writes.md §2.5d |
 | `podgo-snapshots.pcapng` | 2026-11-24 | snapshot 2→1, parameter→snapshots, rename, LED colour, save | writes.md §2.5c |
+| `podgo-webui-a9-p1.pcapng` | 2026-12-07 | block bypass moved to FS7, FS8 then EXP Toe (op 56 groups 6/7/8, op-33 queries 7/8/9) | writes.md, presets.md, notifications.md |
+
+## `podgo-webui-a9-p1.pcapng` (2026-12-07)
+
+Official POD Go Edit, POD Go fw 2.50, one block moved between bypass switches.
+The editor sends an op-56 assign and then an op-33 group query; the pedal
+answers with op-31 (new group) and op-33 (old group) notifications.
+
+| Transaction | Direction | Command | Notification |
+|---|---|---|---|
+| 1022 | H→D | op 56 `{98: 2, 102: 6}` (FS7) | op 31 `{98: 2, 70: 6, 79: true}` |
+| 1023 | H→D | op 33 `{102: 7}` | — |
+| 1024 | H→D | op 56 `{98: 2, 102: 7}` (FS8) | op 33 `{98: 2, 70: 6}`, then op 31 `{98: 2, 70: 7, 79: true}` |
+| 1025 | H→D | op 33 `{102: 8}` | — |
+| 1026 | H→D | op 56 `{98: 2, 102: 8}` (EXP Toe) | op 33 `{98: 2, 70: 7}`, then op 31 `{98: 2, 70: 8, 79: true}` |
+| 1027 | H→D | op 33 `{102: 9}` | — |
+
+This capture covers **bypass** assignment only: it has no op-37 write and no
+op-34 notification, so it does not confirm the parameter-controller numbers
+for FS7/FS8/EXP Toe.
 
 ## `podgo-snapshots.pcapng` (2026-11-24)
 

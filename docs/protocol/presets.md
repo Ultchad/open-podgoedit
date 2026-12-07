@@ -122,8 +122,12 @@ Confirmed shape (schema `L6Preset`, version 6):
   **bypass** (stomp) assignment: several blocks may name the same `@fs_index`
   ("Merge" in the POD Go 2.50 Owner's Manual, *Bypass/Control > Bypass >
   Switch*), so the map is many-to-one. FS7/FS8 only function when *Global
-  Settings > Switches/Pedals > EXP 2 FS7/8* is set to `FS7/8`. Offline authoring
-  writes this entry only; it never touches `tone.controller` or snapshots.
+  Settings > Switches/Pedals > EXP 2 FS7/8* is set to `FS7/8`. On the wire, op
+  56/57 key `102` is the **0-based** group (`@fs_index - 1`); the 2026-12-07
+  capture `podgo-webui-a9-p1.pcapng` moves a block through `6`, `7` and `8`,
+  confirming **FS7**, **FS8** and **EXP Toe**. The op-33 query that follows
+  uses the 1-based `@fs_index` instead (`7`, `8`, `9`). Offline authoring writes
+  this entry only; it never touches `tone.controller` or snapshots.
 - `@current_snapshot` is 0-based; `snapshot0`…`snapshot3` carry the names and
   validity flags. The POD Go Owner's Manual limits a custom snapshot label to
   10 characters (the Rename Snapshot screen); `@name` is plain text in the
@@ -151,8 +155,10 @@ Confirmed shape (schema `L6Preset`, version 6):
   controller offline in a `.pgp` document and live with op 37: EXP `1`/`2` are
   evidenced by fixtures; the footswitch numbers **`3`…`10` = FS1…FS8** and
   **`12` = EXP Toe** follow the Line 6 convention (`11` is Snapshots) but are
-  **not yet hardware-validated** — no capture shows the official editor writing
-  FS7/FS8 or the toe switch, so their numbers are inferred. FS7/FS8 only
+  **not yet hardware-validated** — the 2026-12-07 capture assigned those
+  switches as **bypass** targets (op 56), not as parameter controllers, so no
+  capture yet shows the official editor writing FS7/FS8 or the toe switch with
+  op 37 and their numbers are inferred. FS7/FS8 only
   function when *Global Settings > Switches/Pedals > EXP 2 FS7/8* is set to
   `FS7/8`. A live EXP/FS assignment also sends `72: 0.0` / `73: 1.0` so the
   sweep is 0–100 %. Assigning or removing one parameter controller edits

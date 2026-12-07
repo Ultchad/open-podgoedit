@@ -6,6 +6,12 @@ semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+- **FS7/FS8/EXP Toe bypass numbering confirmed.** A 2026-12-07 POD Go Edit
+  capture shows the official editor moving a block's bypass through op-56
+  groups `6`, `7` and `8` (0-based: FS7, FS8, EXP Toe) and querying group + 1
+  with op 33. The parameter-controller numbers for the same switches remain
+  inferred: that capture contains no op-37 assignment.
+
 ## [0.4.1] - 2026-12-05
 
 - **POD Go hardware fixes reported by users.** The parameter-controller menu

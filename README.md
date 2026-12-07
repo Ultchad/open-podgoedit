@@ -91,10 +91,12 @@ and covered by automatic tests, but has not yet been verified on a POD Go.
 
 **Awaiting hardware confirmation**
 
-- The parameter-controller menu now lists **EXP Toe** and **FS1–FS8** next to
-  **EXP 1/2**. The FS7/FS8 and EXP Toe controller numbers are inferred, not
-  captured, so those three choices are experimental. FS7/FS8 also require
-  *Global Settings > Switches/Pedals > EXP 2 FS7/8 = FS7/8*.
+- The **bypass** switch menu can assign a block to **FS1–FS8** and **EXP Toe**.
+  A 2026-12-07 capture confirms the wire groups `6`, `7` and `8` for FS7, FS8
+  and EXP Toe. The separate **parameter-controller** menu also lists EXP Toe
+  and FS1–FS8, but those controller numbers are still inferred, not captured,
+  so parameter assignments to FS7/FS8/EXP Toe are experimental. FS7/FS8 also
+  require *Global Settings > Switches/Pedals > EXP 2 FS7/8 = FS7/8*.
 - EXP 1/EXP 2 assignments are sent with **min 0 % / max 100 %** instead of
   inheriting the previous controller's endpoints.
 - A preset read now carries each controller's target block, so bypass and
