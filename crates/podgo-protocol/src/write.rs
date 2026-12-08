@@ -1608,10 +1608,10 @@ mod tests {
         // that must survive the round trip.
         for (min, max) in [(0.25_f64, 0.5_f64), (1.0, 0.0), (2.0, -1.0)] {
             let frame =
-                encode_param_controller_sweep(5, 0, 1, true, min, max, 1008, 0x38, 0x2d3d)
-                    .unwrap();
+                encode_param_controller_sweep(5, 0, 1, true, min, max, 1008, 0x38, 0x2d3d).unwrap();
             let parsed = Frame::parse(&frame).unwrap();
-            let (value, _) = msgpack::decode_prefix(crate::open::payload(&parsed).unwrap()).unwrap();
+            let (value, _) =
+                msgpack::decode_prefix(crate::open::payload(&parsed).unwrap()).unwrap();
             let inner = value.get_u64(101).unwrap();
             let expected_min = min.clamp(0.0, 1.0);
             let expected_max = max.clamp(0.0, 1.0);
@@ -1620,9 +1620,18 @@ mod tests {
             assert_eq!(inner.get_u64(74).unwrap().as_u64(), Some(1));
         }
         // Snapshots keeps the captured shape: no explicit sweep.
-        let snap =
-            encode_param_controller_sweep(5, 0, SNAPSHOT_CONTROLLER_WIRE, true, 0.2, 0.8, 1008, 0x38, 0x2d3d)
-                .unwrap();
+        let snap = encode_param_controller_sweep(
+            5,
+            0,
+            SNAPSHOT_CONTROLLER_WIRE,
+            true,
+            0.2,
+            0.8,
+            1008,
+            0x38,
+            0x2d3d,
+        )
+        .unwrap();
         let parsed = Frame::parse(&snap).unwrap();
         let (value, _) = msgpack::decode_prefix(crate::open::payload(&parsed).unwrap()).unwrap();
         let inner = value.get_u64(101).unwrap();
