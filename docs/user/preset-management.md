@@ -51,10 +51,25 @@
   never touches the footswitch bypass map or the per-snapshot values. On a live
   preset the same menu writes to the pedal: op 37 assigns Snapshots/EXP/FS and
   op 36 removes the controller. Both are capture-backed but not yet
-  hardware-validated. The EXP 1/2 assignments pin the sweep to **0–100 %**;
-  the FS7/FS8 and EXP Toe controller numbers are inferred, so treat those
-  choices as experimental. FS7/FS8 require *Global Settings >
+  hardware-validated. A new assignment starts with a full **0–100 %** sweep;
+  see the next bullet to narrow or reverse it. The FS7/FS8 and EXP Toe
+  controller numbers are inferred, so treat those choices as experimental.
+  FS7/FS8 require *Global Settings >
   Switches/Pedals > EXP 2 FS7/8 = FS7/8*.
+- **Set the Min/Max sweep.** Once a parameter follows EXP 1/2, FS 1–8 or EXP
+  Toe, two compact **Min** and **Max** sliders appear under it (pilot's guide
+  pp. 32–33). The values are *controller positions* in percent, not parameter
+  units: **Min** is where the parameter lands with the pedal at heel or the
+  switch off, **Max** at toe or on. A 20 % Min and 75 % Max means each 1 % of
+  pedal travel only moves the parameter through the middle part of its range.
+  Drag a slider or focus it and use the arrow keys; **Home**/**End** jump to 0
+  and 100 %. Set **Min above Max** to reverse the sweep (a warning appears);
+  the editor keeps the crossed values instead of sorting them. **Snapshots**
+  has no sweep because each snapshot stores its own value, so the sliders
+  disappear for it. Min/Max is editable on an offline copy (stored as
+  `@min`/`@max` and exported as `.pgp`) and on a live preset, where it
+  re-sends op 37 with keys `72`/`73`; the live path is not yet validated on
+  hardware.
 - **Assign an effect to a footswitch (bypass).** With a block selected, the
   **FS** chip in the inspector header opens **None · FS1–FS8 · EXP Toe**.
   Offline, choosing a switch edits the document (export as `.pgp`) so that

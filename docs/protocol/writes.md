@@ -92,7 +92,7 @@ not independently reproduced).
 | `save_preset` (71) | Implemented, gated | Stores the active preset (current sound) under a User slot; captured from the editor |
 | `recall_preset` (20) | Implemented, gated | Loads a stored slot into the edit buffer, like turning the pedal's knob; answered by status **1** |
 | `set_bypass` (41) | Implemented, gated | `{98: raw block, 59: enabled}`, status **0**, echoed by op 49 |
-| Parameter controller assign (37) / remove (36) | Implemented, gated | `{98, 29, 26, 28, 74, 71}` assigns EXP/FS/Snapshots; EXP/FS also send `72: 0.0, 73: 1.0` for 0–100 %; op 36 removes it with command byte `0x0c`; capture-backed, **not hardware-validated**; FS7/FS8/EXP Toe controller numbers (`9`/`10`/`12`) remain inferred |
+| Parameter controller assign (37) / remove (36) | Implemented, gated | `{98, 29, 26, 28, 74, 71}` assigns EXP/FS/Snapshots; EXP/FS also send `72: 0.0, 73: 1.0` for the 0–100 % sweep, and editing Min/Max re-sends op 37 with new `72`/`73` (endpoints **not capture-confirmed**); op 36 removes it with command byte `0x0c`; capture-backed, **not hardware-validated**; FS7/FS8/EXP Toe controller numbers (`9`/`10`/`12`) remain inferred |
 | Bypass footswitch assign (56) / remove (57) | Implemented, gated | `{98: raw block, 102: 0-based group}` (`0–7` = FS1–FS8, `8` = EXP Toe); FS7/FS8/toe confirmed by `podgo-webui-a9-p1.pcapng` (2026-12-07); removal is a distinct op 57 from `podgo-official-app-a1-p1.pcapng` (2026-12-04), confirmed by op 31/33 notifications; **not hardware-validated** |
 | `remove_effect` (28, then 78) | Implemented, gated | The official editor sends the pair a few seconds apart; the page chains them |
 | Whole-chain write (op 21) | Implemented, gated | Streams the complete `l6-helix` container; status **1**, **not hardware-validated** |
@@ -404,6 +404,18 @@ Notes:
   instead of keeping the previous controller's endpoints. The captured
   Snapshots frame omits `72`/`73`; the pedal echoes the same defaults in its
   op-34 notification, so the encoder leaves that shape unchanged.
+- **Min/Max sweep.** Keys `72`/`73` are controller *positions* in `0.0`–`1.0`
+  (0–100 %), not parameter units: `72` is the parameter position with the
+  controller at minimum (heel, switch off) and `73` at maximum (toe, switch
+  on). Pulling Min above Max reverses the sweep; the guide (pp. 32–33) treats
+  that as a feature, so the encoder stores the pair as given. The page writes
+  them by re-sending op 37 with the current controller and the new `72`/`73`,
+  which is the same frame the editor uses for assignment (only the two values
+  change). The frame shape is capture-backed, but **no capture shows the
+  official editor editing Min/Max**, so the endpoint write is
+  **not hardware-validated**. Snapshots drops `72`/`73`, matching the captured
+  frame. Offline, the same values are the `@min`/`@max` of
+  `tone.controller.dsp0.blockN.param`.
 - Assignment is a parameter edit on the active preset: op 37 stores the
   current value as snapshot 1's value and the parameter then follows snapshots.
   No capture shows the *removal* direction (`29: false`) on op 37; removal is

@@ -6,6 +6,19 @@ semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+- **Min/Max sweep for controller assignments.** A parameter that follows
+  EXP 1/2, FS 1–8 or EXP Toe now shows compact **Min** and **Max** sliders
+  under its controller menu (*POD Go Edit 2.50* pilot's guide, pp. 32–33).
+  The values are controller positions in percent, not parameter units, and
+  setting **Min above Max reverses the sweep** as the official editor allows.
+  Offline they are stored as `@min`/`@max` and exported in the `.pgp`; live
+  they re-send op 37 with keys `72`/`73` (capture-backed shape, endpoints not
+  yet hardware-validated). A sweep still queued when the controller changes is
+  dropped, so removing an assignment can no longer be undone by a late sweep
+  write that re-assigns the controller on the pedal. Snapshots has no sweep, so
+  the sliders only appear for the pedals and footswitches. The sliders stack
+  one per line and get 44 px touch lanes on phones. See
+  [Preset management](docs/user/preset-management.md#3-editing-offline).
 - **Connect state is the button outline.** The red/green dot next to
   **Connect** is gone; the button itself is outlined red until a pedal answers
   and green while connected.

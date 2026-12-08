@@ -353,7 +353,7 @@ pedal; the app states which transport is unavailable and why.
 
 ## Official POD Go Edit 2.50 features not yet implemented
 
-Comparison date: 2026-12-07, against *POD Go Edit 2.50 Pilot's Guide*
+Comparison date: 2026-12-08, against *POD Go Edit 2.50 Pilot's Guide*
 (pages cited below). This section makes the functional gaps explicit; it does
 not change the scope statements further down. "Global" features come first
 because they are the largest difference from the official application.
@@ -367,6 +367,7 @@ because they are the largest difference from the official application.
 | **Tempo editing** | Tap Tempo button (click rhythmically or right-click for a number) and a Tempo Select menu for *Per Snapshot*, *Per Preset* or *Global*; shows `[External]` and disables the controls while following MIDI Clock (pp. 17–18). | The preset tempo is displayed read-only; there is no tap control, numeric entry or recall mode. | Planned |
 | **User Model Defaults** | Right-click a block → *User Default* to store the current model settings as its default; *Factory Default* removes it. UMDs are included in backups and do not affect existing presets (p. 25). | The `UMDS` member of an imported `.pgb` is preserved untouched, but there is no UI to create or remove a UMD. | Blocked (needs UMD write evidence) |
 | **Multi-device windows** | *Devices* menu opens or closes one window per connected POD Go (pp. 3, 7). | One pedal per browser tab; opening a second tab is the workaround. | Out of scope |
+| **Controller Min/Max sweep** | Min/Max sliders under a controlled parameter set the controller positions (0–100 %, not parameter units) the parameter reaches at heel/off and toe/on; Min above Max reverses the sweep. Snapshots uses per-snapshot values instead (pp. 32–33). | **Offline and live.** Two sliders sit under the parameter's controller menu for EXP 1/2, FS 1–8 and EXP Toe; they edit `@min`/`@max` offline and re-send op 37 live. The live endpoint write is not yet hardware-validated. | Implemented (live write unvalidated) |
 | **Cut Block / Copy & Paste Snapshot** | *Cut Block* removes a block and keeps it on the clipboard; *Copy Snapshot* / *Paste Snapshot* copy one snapshot's contents onto another (pp. 8–9). | Block copy, paste and clear exist (clear is the **None** model); there is no cut, and snapshots can be renamed and coloured but not copied between slots. | Planned (small) |
 | **Marketplace, account and updater** | Marketplace purchase/download, My Account sign-in and computer authorization, premium badges, and an integrated software/firmware updater (pp. 38–40, 66–70). | None of it. | Out of scope |
 
