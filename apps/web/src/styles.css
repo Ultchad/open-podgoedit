@@ -1446,6 +1446,59 @@ button.param-value.is-editable:focus-visible {
   margin-top: 0.1rem;
 }
 
+/* Min/Max sweep of an EXP or footswitch assignment (manual pp. 32–33). One
+   compact row per end, so the percent readout stays legible in a narrow
+   inspector and on a phone. */
+.param-range-ctl {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin-top: 0.3rem;
+  padding: 0.3rem 0.45rem 0.35rem;
+  border: 1px solid #26282c;
+  border-radius: 6px;
+  background: #131416;
+}
+
+.param-range-ctl .param-range-line {
+  display: grid;
+  grid-template-columns: 2rem 1fr 2.6rem;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.param-range-label {
+  color: #8a8f98;
+  font-size: 0.58rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.param-range-pct {
+  color: #cfd3d8;
+  font-size: 0.58rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.param-range-slider {
+  width: 100%;
+  min-width: 0;
+  height: 1rem;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  accent-color: var(--amber);
+  cursor: ew-resize;
+}
+
+.param-range-reverse {
+  color: #e3b341;
+  font-size: 0.55rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
 
 .inline-warning {
   margin: 0.5rem 0.95rem 0;
@@ -3065,6 +3118,25 @@ dl.save-backup-info dd {
   .param-slider {
     inset: -15px 0;
     height: calc(100% + 30px);
+  }
+
+  /* Min/Max sweep: each slider gets a full 44 px touch lane. */
+  .param-range-ctl {
+    gap: 0.2rem;
+    padding: 0.35rem 0.5rem 0.45rem;
+  }
+
+  .param-range-ctl .param-range-line {
+    grid-template-columns: 2.6rem 1fr 3rem;
+  }
+
+  .param-range-slider {
+    height: 44px;
+  }
+
+  .param-range-label,
+  .param-range-pct {
+    font-size: 0.72rem;
   }
 
   .context-menu button {

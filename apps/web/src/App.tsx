@@ -51,6 +51,7 @@ import {
   writeBypassAssign,
   writeBypassRemove,
   writeChain,
+  writeControllerRange,
   writeInputType,
   writeModel,
   writeParam,
@@ -108,6 +109,7 @@ import {
   setImportedIoParam,
   setImportedSnapshot,
   setImportedControllerAssignment,
+  setImportedControllerRange,
   setImportedFootswitchAssignment,
   setImportedSnapshotAssignment,
   setImportedSnapshotLedColor,
@@ -4284,6 +4286,12 @@ export default function App() {
       });
       setDirty(true);
       setSaveNotice(null);
+      // A sweep still waiting for this parameter would be re-sent after the
+      // remove, which re-assigns the controller on the pedal. Drop it; a new
+      // assignment starts from the full sweep anyway.
+      liveQueueRef.current.delete(
+        `controller-range:${block + 1}:${paramIndex}`,
+      );
       // Keep assign and remove as separate queue entries: coalescing them by
       // block/param would drop the assign when both are queued before the
       // first one drains (the pedal then sees only the remove).
@@ -4345,6 +4353,138 @@ export default function App() {
         ? `Draft: ${param.n} no longer has a controller.`
         : `Draft: ${param.n} → ${controllerLabel(controller)} (offline; FS numbers unverified).`,
       'the controller assignment',
+    );
+  }
+
+  /**
+   * Move the Min/Max sweep of an existing EXP or footswitch assignment.
+   *
+   * The manual (pp. 32–33) makes these controller *positions* (0–100 %), not
+   * parameter units: Min is where the parameter lands with the pedal at heel
+   * or the switch off, Max at toe or on. `min > max` reverses the sweep, which
+   * the editor documents as a feature, so nothing is sorted here.
+   *
+   * Offline this edits the draft's `@min`/`@max` (exported as `.pgp`). On a
+   * connected pedal it re-sends op 37 with keys `72`/`73`: the frame shape is
+   * captured, the endpoints are not, so the write is ITM and flagged in the
+   * log. The value is clamped to `0`…`1` either way.
+   */
+  function setParamRange(
+    block: number,
+    paramIndex: number,
+    controller: number,
+    min: number,
+    max: number,
+  ): void {
+    if (!structure) {
+      return;
+    }
+    const entry = structure.chain.find((item) => item.slot === block + 1);
+    const model =
+      entry && (entry.kind === 'block' || entry.kind === 'looper')
+        ? modelById(entry.modelId)
+        : null;
+    const param = paramAt(model, paramIndex);
+    const existing = structure.controllers.find(
+      (item) => item.block === block && item.paramIndex === paramIndex,
+    );
+    if (!entry || !param || !('params' in entry) || !existing) {
+      return;
+    }
+    // The row acted on a controller that is no longer the assignment (the
+    // preset changed under it): drop the write rather than move a sweep that
+    // belongs to another source.
+    if (existing.controller !== controller) {
+      return;
+    }
+    // Snapshots has no sweep: each snapshot stores its own value.
+    if (isSnapshotController(existing.controller)) {
+      return;
+    }
+    const clamp = (value: number) =>
+      Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
+    const nextMin = clamp(min);
+    const nextMax = clamp(max);
+    if (nextMin === existing.min && nextMax === existing.max) {
+      return;
+    }
+
+    const connection = connectionRef.current;
+    if (!workingDoc && connected && activePresetLoaded && connection) {
+      pushHistory('the controller range');
+      setStructure((currentStructure) => {
+        if (!currentStructure) {
+          return currentStructure;
+        }
+        const controllers = currentStructure.controllers.map((item) =>
+          item.block === block && item.paramIndex === paramIndex
+            ? { ...item, min: nextMin, max: nextMax }
+            : item,
+        );
+        return { ...currentStructure, controllers };
+      });
+      setDirty(true);
+      setSaveNotice(null);
+      // Coalesce per parameter so a slider drag sends one write, not one per
+      // input event; the latest request wins.
+      queueLiveWrite(
+        `controller-range:${block + 1}:${paramIndex}`,
+        `${param.n} sweep ${Math.round(nextMin * 100)}–${Math.round(
+          nextMax * 100,
+        )}%`,
+        () => {
+          // The queue may have been waiting while the controller assignment
+          // changed (the pedal write before this one takes a second): a sweep
+          // sent after a removal would silently re-assign the controller.
+          const live = structureRef.current?.controllers.find(
+            (item) => item.block === block && item.paramIndex === paramIndex,
+          );
+          if (!live || live.controller !== existing.controller) {
+            return Promise.resolve(null);
+          }
+          appendLog(
+            `Live: ${param.n} on block ${block + 1} reaches ${Math.round(
+              nextMin * 100,
+            )}–${Math.round(nextMax * 100)}% with ${controllerLabel(
+              existing.controller,
+            )} (operation 37, endpoints not yet capture-confirmed); press Save to store it.`,
+          );
+          return writeControllerRange(
+            connection,
+            {
+              block: block + 1,
+              param: paramIndex,
+              controller: existing.controller,
+              min: nextMin,
+              max: nextMax,
+            },
+            reportProgress,
+          );
+        },
+      );
+      return;
+    }
+
+    if (!workingDoc) {
+      setSaveNotice({
+        kind: 'info',
+        text: 'Min/Max needs the active preset loaded on the pedal, or an offline copy.',
+      });
+      return;
+    }
+
+    commitSnapshotDraft(
+      (doc) => {
+        setImportedControllerRange(doc, block, param.n, nextMin, nextMax);
+      },
+      nextMax < nextMin
+        ? `Draft: ${param.n} sweep reversed (${Math.round(
+            nextMin * 100,
+          )}–${Math.round(nextMax * 100)}%).`
+        : `Draft: ${param.n} sweep ${Math.round(nextMin * 100)}–${Math.round(
+            nextMax * 100,
+          )}%.`,
+      'the controller range',
     );
   }
 
@@ -7170,6 +7310,11 @@ export default function App() {
               onSetParamController={
                 workingDoc || (connected && activePresetLoaded)
                   ? setParamController
+                  : undefined
+              }
+              onSetParamRange={
+                workingDoc || (connected && activePresetLoaded)
+                  ? setParamRange
                   : undefined
               }
               onSetBypassSwitch={

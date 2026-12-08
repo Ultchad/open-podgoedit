@@ -17,7 +17,12 @@ import {
   snapshotLedColor,
   snapshotLedSwatchClass,
 } from '../snapshot';
-import type { CatalogModel, PresetStructure, Selection } from '../types';
+import type {
+  CatalogModel,
+  ControllerAssignment,
+  PresetStructure,
+  Selection,
+} from '../types';
 import BlockInspector from './BlockInspector';
 import PresetMenu, { type PresetMenuEntry } from './PresetMenu';
 import SignalChain from './SignalChain';
@@ -74,6 +79,17 @@ interface Props {
     paramIndex: number,
     controller: number | null,
   ) => void;
+  /**
+   * Move an existing controller assignment's Min/Max sweep. The values are
+   * controller positions (`0`…`1`); `min > max` reverses the sweep.
+   */
+  onSetParamRange?: (
+    block: number,
+    paramIndex: number,
+    controller: number,
+    min: number,
+    max: number,
+  ) => void;
   /** Assign or remove the selected block's bypass footswitch (offline draft). */
   onSetBypassSwitch?: (block: number, group: number | null) => void;
   /** Bypass or enable a block in the active snapshot. */
@@ -129,6 +145,7 @@ export default function PresetView({
   onRenameSnapshot,
   onSetSnapshotLedColor,
   onSetParamController,
+  onSetParamRange,
   onSetBypassSwitch,
   onSetInputType,
   onSetBlockEnabled,
@@ -267,12 +284,12 @@ export default function PresetView({
   // the selected block. The inspector uses both to draw the camera toggle and
   // the bypass button.
   const blockIndex = selectedIndex(selected);
-  const snapshotAssignments = new Map<number, number>();
+  const controllers = new Map<number, ControllerAssignment>();
   const snapshotValues = new Set<number>();
   if (blockIndex !== null) {
     for (const controller of structure.controllers) {
       if (controller.block === blockIndex) {
-        snapshotAssignments.set(controller.paramIndex, controller.controller);
+        controllers.set(controller.paramIndex, controller);
       }
     }
     for (const value of activeSnapshot?.controllers ?? []) {
@@ -710,7 +727,7 @@ export default function PresetView({
         }
         usedModelCategories={usedModelCategories}
         snapshotIndex={snapshotIndex}
-        snapshotAssignments={snapshotAssignments}
+        controllers={controllers}
         snapshotValues={snapshotValues}
         footswitchGroup={footswitchGroup}
         onSetBypassSwitch={
@@ -722,6 +739,12 @@ export default function PresetView({
           onSetParamController && blockIndex !== null
             ? (paramIndex, controller) =>
                 onSetParamController(blockIndex, paramIndex, controller)
+            : undefined
+        }
+        onSetParamRange={
+          onSetParamRange && blockIndex !== null
+            ? (paramIndex, controller, min, max) =>
+                onSetParamRange(blockIndex, paramIndex, controller, min, max)
             : undefined
         }
         canAssignController={canAssignController}
