@@ -30,8 +30,7 @@ import {
   usbLinkSupported,
   type PodgoConnection,
 } from './usb';
-import { readActivePreset, readPresetSlot } from './usb/preset';
-import { PedalEvents } from './usb/events';
+import { readActivePreset, readPresetSlot } from './usb/preset';import { PedalEvents } from './usb/events';
 import { readSetlist, type SetlistKind } from './usb/setlist';
 import { createFullBackup, createSelectedBackup } from './usb/backup';
 import type { BackupTarget } from './usb/backup';
@@ -46,12 +45,14 @@ import {
   removeEffect,
   renameSnapshot as renameSnapshotOnPedal,
   savePreset,
+  readGlobalEq,
   setSnapshotLedColor as setSnapshotLedColorOnPedal,
   writeBypass,
   writeBypassAssign,
   writeBypassRemove,
   writeChain,
   writeControllerRange,
+  writeGlobalEqField,
   writeInputType,
   writeModel,
   writeParam,
@@ -89,6 +90,13 @@ import PresetMenu, {
   type PresetMenuEntry,
 } from './components/PresetMenu';
 import { validatePresetName, validateSnapshotName } from './presetName';
+import {
+  globalEqFromReadback,
+  globalEqWrites,
+  readGlobalSettings,
+  type GlobalEqSettings,
+  type GlobalEqWrite,
+} from './globalSettings';
 import { useInstallPrompt } from './useInstallPrompt';
 import {
   applyBackupEdits,
@@ -599,6 +607,11 @@ export default function App() {
   const [importedBackup, setImportedBackup] = useState<EditBackup | null>(null);
   /** Global EQ / device settings window, from the imported backup's `GLOB`. */
   const [globalOpen, setGlobalOpen] = useState(false);
+  /** Global EQ read from the connected pedal (op 77), or null when offline. */
+  const [globalLiveEq, setGlobalLiveEq] = useState<GlobalEqSettings | null>(
+    null,
+  );
+  const [globalLiveBusy, setGlobalLiveBusy] = useState(false);
   /** User slot the imported backup's preset was opened into. */
   const [backupExportKey, setBackupExportKey] = useState<string | null>(null);
   const [backupExportBusy, setBackupExportBusy] = useState(false);
@@ -4909,22 +4922,106 @@ export default function App() {
   }
 
   /**
+   * Open the Global window and, when a pedal is connected, read its Global EQ.
+   *
+   * The read uses op 77 on the write channel (captured 2026-12-08). Values
+   * from the pedal override the imported backup's `EQ` so the dialog starts
+   * from the device state; a failed read keeps the backup/default values and
+   * leaves live writes disabled.
+   */
+  async function openGlobalSettings(): Promise<void> {
+    setGlobalOpen(true);
+    setGlobalLiveEq(null);
+    const connection = connectionRef.current;
+    if (!connected || !connection) {
+      return;
+    }
+    setGlobalLiveBusy(true);
+    setUsbBusy('Reading the Global EQ…');
+    // The live poll shares the transport lock; pause it so the read does not
+    // wait for a poll burst before every reply.
+    pauseLiveSync();
+    try {
+      await flushLiveWrites();
+      const readback = await readGlobalEq(connection, (message) =>
+        setUsbBusy(message),
+      );
+      const eq = globalEqFromReadback(readback.enable, readback.values);
+      setGlobalLiveEq(eq);
+      appendLog(
+        `Global EQ read from the pedal: ${
+          eq.enable ? 'active' : 'bypassed'
+        }, low ${eq.lowFreq} Hz, mid ${eq.midFreq} Hz, high ${eq.highFreq} Hz.`,
+      );
+    } catch (error) {
+      const message = errorMessage(error);
+      appendLog(`WARNING Global EQ read failed: ${message}`);
+      setSaveNotice({ kind: 'error', text: `Global EQ read failed: ${message}` });
+    } finally {
+      resumeLiveSync();
+      setGlobalLiveBusy(false);
+      setUsbBusy(null);
+    }
+  }
+
+  /** Send the changed Global EQ values one by one (operation 25). */
+  async function sendGlobalEqWrites(
+    connection: PodgoConnection,
+    writes: readonly GlobalEqWrite[],
+  ): Promise<void> {
+    setWriting(true);
+    pauseLiveSync();
+    try {
+      await flushLiveWrites();
+      for (const write of writes) {
+        await writeGlobalEqField(connection, write, (message) =>
+          setUsbBusy(message),
+        );
+      }
+      appendLog(
+        `Global EQ: ${writes.length} changed value(s) sent to the pedal ` +
+          '(operation 25; capture-backed, not yet hardware-validated).',
+      );
+    } catch (error) {
+      const message = errorMessage(error);
+      setSaveNotice({ kind: 'error', text: `Global EQ write failed: ${message}` });
+      appendLog(`ERROR Global EQ: ${message}`);
+    } finally {
+      resumeLiveSync();
+      setWriting(false);
+      setUsbBusy(null);
+    }
+  }
+
+  /**
    * Keep the Global settings draft on the imported backup, so the next
-   * Backup (.pgb) export writes it into `GLOB`.
+   * Backup (.pgb) export writes it into `GLOB`, and send the changed EQ
+   * values to a connected pedal.
    */
   function applyGlobalSettings(globals: Record<string, unknown>): void {
     setGlobalOpen(false);
-    if (!importedBackup) {
+    const nextEq = readGlobalSettings(globals).eq;
+    const previousEq = globalLiveEq;
+    if (importedBackup) {
+      setImportedBackup(applyBackupGlobals(importedBackup, globals));
+      appendLog('Global settings: updated the imported backup copy (GLOB).');
+      setSaveNotice({
+        kind: 'info',
+        text:
+          'Global settings updated in this tab. Export Backup (.pgb) from ' +
+          'Import/Export to write them into the file.',
+      });
+    }
+    const connection = connectionRef.current;
+    if (!connected || !connection || !previousEq) {
       return;
     }
-    setImportedBackup(applyBackupGlobals(importedBackup, globals));
-    appendLog('Global settings: updated the imported backup copy (GLOB).');
-    setSaveNotice({
-      kind: 'info',
-      text:
-        'Global settings updated in this tab. Export Backup (.pgb) from ' +
-        'Import/Export to write them into the file.',
-    });
+    const writes = globalEqWrites(previousEq, nextEq);
+    if (writes.length === 0) {
+      return;
+    }
+    setGlobalLiveEq(nextEq);
+    void sendGlobalEqWrites(connection, writes);
   }
 
   /**
@@ -7167,12 +7264,14 @@ export default function App() {
             id="global-settings"
             type="button"
             className="toolbar-button"
-            disabled={!importedBackup?.globals}
-            onClick={() => setGlobalOpen(true)}
+            disabled={!importedBackup?.globals && !connected}
+            onClick={() => void openGlobalSettings()}
             title={
-              importedBackup?.globals
-                ? "Edit the imported backup's Global EQ and EXP 2/FS7-8 setting (offline)"
-                : 'Import a .pgb backup to edit its global settings; the pedal is not written'
+              connected
+                ? 'Read the pedal Global EQ (op 77) and send changed values (op 25)'
+                : importedBackup?.globals
+                  ? "Edit the imported backup's Global EQ and EXP 2/FS7-8 setting (offline)"
+                  : 'Connect a pedal or import a .pgb backup to edit global settings'
             }
           >
             Global
@@ -7743,6 +7842,8 @@ export default function App() {
       <GlobalSettingsDialog
         open={globalOpen}
         globals={importedBackup?.globals ?? null}
+        liveEq={globalLiveEq}
+        liveBusy={globalLiveBusy}
         onClose={() => setGlobalOpen(false)}
         onApply={applyGlobalSettings}
       />
