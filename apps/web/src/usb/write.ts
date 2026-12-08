@@ -18,6 +18,8 @@ import {
   ControllerAssignFlow,
   ControllerRemoveFlow,
   ControllerSweepFlow,
+  GlobalEqReadFlow,
+  GlobalEqWriteFlow,
   InputTypeFlow,
   ModelWriteFlow,
   ParamBoolFlow,
@@ -132,6 +134,8 @@ export interface WriteResult {
   attempts: number;
   /** Command frame sent, for the diagnostics log. */
   frame: Uint8Array;
+  /** Extra payload returned by a read flow (op 77 Global EQ). */
+  data?: Record<string, unknown>;
 }
 
 /** Common surface of both generated WASM write flows. */
@@ -281,14 +285,18 @@ async function driveWriteFlow(
         `le flux ${label} s'est arrêté sans résultat`,
       );
     }
-    const parsed = JSON.parse(result) as { ok?: boolean; message?: string };
+    const parsed = JSON.parse(result) as {
+      ok?: boolean;
+      message?: string;
+      data?: Record<string, unknown>;
+    };
     if (parsed.ok !== true) {
       throw new PodgoUsbError(parsed.message ?? 'le pédalier a refusé la commande');
     }
     if (!sent) {
       throw new PodgoUsbError(`aucune commande ${label} n'a été envoyée`);
     }
-    return { attempts: attempt, frame: sent };
+    return { attempts: attempt, frame: sent, data: parsed.data };
   }
 
   throw new PodgoUsbError(
@@ -858,4 +866,90 @@ export async function writeChain(
       lastError,
     )}`,
   );
+}
+
+/** One Global EQ scalar write (operation 25). */
+export interface GlobalEqFieldRequest {
+  /** Op-25 field id (`190`…`200`, `203`). */
+  field: number;
+  /** Frequency (Hz), gain (dB), Q, or the bypass flag as `0`/`1`. */
+  value: number;
+  /** True for the bypass field, which travels as a MessagePack bool. */
+  boolean?: boolean;
+}
+
+/** Global EQ state returned by operation 77. */
+export interface GlobalEqReadback {
+  enable: boolean;
+  /**
+   * Key `55` in wire order: low freq, low Q, low gain, mid freq, mid Q, mid
+   * gain, high freq, high Q, high gain, low cut, high cut, then two numbers
+   * the capture never changed.
+   */
+  values: number[];
+}
+
+/**
+ * Write one Global EQ scalar (operation 25).
+ *
+ * Captured from POD Go Edit 2.50 on 2026-12-08 (`podgo-webui-a11-p0.pcapng`):
+ * `{102, 100: 25, 101: {118: field, 119: value}}`. The editor used command
+ * byte `0x04` for the first value of a compound edit and `0x0c` for the
+ * second; this build sends one value at a time with the normal `0x04`.
+ * ITM: capture-backed, not yet hardware-validated from this build.
+ */
+export async function writeGlobalEqField(
+  device: PodgoConnection,
+  request: GlobalEqFieldRequest,
+  onProgress?: (message: string) => void,
+): Promise<WriteResult> {
+  return driveWriteFlow(
+    device,
+    () =>
+      new GlobalEqWriteFlow(
+        request.field,
+        request.value,
+        request.boolean === true,
+        (transactionCounter += 1),
+      ),
+    'Global EQ',
+    onProgress,
+  );
+}
+
+/**
+ * Read the whole Global EQ (operation 77).
+ *
+ * Captured in the same session: the pedal answers
+ * `{102, 103: 0, 104: {63: enable, 55: [13 numbers]}}`. This is the only
+ * Global EQ read in the repository's captures, so it is ITM until a pedal
+ * pass confirms it from this build.
+ */
+export async function readGlobalEq(
+  device: PodgoConnection,
+  onProgress?: (message: string) => void,
+): Promise<GlobalEqReadback> {
+  const result = await driveWriteFlow(
+    device,
+    () => new GlobalEqReadFlow((transactionCounter += 1)),
+    'Lecture Global EQ',
+    onProgress,
+  );
+  const data = result.data;
+  const enable = data?.enable;
+  const values = data?.values;
+  if (typeof enable !== 'boolean' || !Array.isArray(values)) {
+    throw new PodgoUsbError(
+      'le pédalier n’a pas renvoyé l’état du Global EQ',
+    );
+  }
+  const numbers = values.filter(
+    (value): value is number => typeof value === 'number' && Number.isFinite(value),
+  );
+  if (numbers.length < 11) {
+    throw new PodgoUsbError(
+      'le pédalier a renvoyé un Global EQ incomplet',
+    );
+  }
+  return { enable, values: numbers };
 }

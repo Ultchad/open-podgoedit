@@ -156,6 +156,8 @@ export {
   ControllerAssignFlow,
   ControllerRemoveFlow,
   ControllerSweepFlow,
+  GlobalEqReadFlow,
+  GlobalEqWriteFlow,
   InputTypeFlow,
   ModelWriteFlow,
   ParamWriteFlow,

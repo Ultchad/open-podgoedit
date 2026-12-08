@@ -21,13 +21,14 @@
 //! write-channel commands between these frames.
 
 use podgo_protocol::write::{
-    build_chain_frame, decode_write_status, encode_block_focus, encode_bypass_assign,
-    encode_bypass_remove, encode_chain_upload, encode_controller_remove, encode_input_type,
-    encode_param_controller, encode_param_controller_sweep, encode_recall_preset,
-    encode_remove_effect, encode_save_preset, encode_set_bypass, encode_set_model,
-    encode_set_param, encode_set_param_bool, encode_snapshot_led_color, encode_snapshot_param,
-    encode_snapshot_recall, encode_snapshot_rename, validate_preset_name, validate_snapshot_name,
-    write_cursor_advance, CHAIN_CHUNK_BYTES, CHAIN_CURSOR_ADVANCE, CHAIN_FIRST_BYTES,
+    build_chain_frame, decode_global_eq_readback, decode_write_status, encode_block_focus,
+    encode_bypass_assign, encode_bypass_remove, encode_chain_upload, encode_controller_remove,
+    encode_global_eq_get, encode_global_eq_set, encode_input_type, encode_param_controller,
+    encode_param_controller_sweep, encode_recall_preset, encode_remove_effect, encode_save_preset,
+    encode_set_bypass, encode_set_model, encode_set_param, encode_set_param_bool,
+    encode_snapshot_led_color, encode_snapshot_param, encode_snapshot_recall,
+    encode_snapshot_rename, validate_preset_name, validate_snapshot_name, write_cursor_advance,
+    GlobalEqReadback, GlobalEqValue, CHAIN_CHUNK_BYTES, CHAIN_CURSOR_ADVANCE, CHAIN_FIRST_BYTES,
     WRITE_FIRST_COMMAND_SEQ, WRITE_OPEN_2_CURSOR, WRITE_SEQUENCE,
 };
 use wasm_bindgen::prelude::*;
@@ -150,6 +151,14 @@ enum Command {
     InputType {
         block: u32,
         index: u32,
+        transaction: u32,
+    },
+    GlobalEqSet {
+        field: u32,
+        value: GlobalEqValue,
+        transaction: u32,
+    },
+    GlobalEqGet {
         transaction: u32,
     },
 }
@@ -311,6 +320,16 @@ impl Command {
                 transaction,
             } => encode_input_type(*block, *index, u64::from(*transaction), seq, cursor)
                 .map_err(|err| err.to_string()),
+            Self::GlobalEqSet {
+                field,
+                value,
+                transaction,
+            } => encode_global_eq_set(*field, *value, u64::from(*transaction), seq, cursor)
+                .map_err(|err| err.to_string()),
+            Self::GlobalEqGet { transaction } => {
+                encode_global_eq_get(u64::from(*transaction), seq, cursor)
+                    .map_err(|err| err.to_string())
+            }
         }
     }
 
@@ -450,6 +469,14 @@ impl Command {
                 index,
                 transaction,
             } => format!("input type block={block} index={index} transaction={transaction}"),
+            Self::GlobalEqSet {
+                field,
+                value,
+                transaction,
+            } => format!("global eq set field={field} value={value:?} transaction={transaction}"),
+            Self::GlobalEqGet { transaction } => {
+                format!("global eq read transaction={transaction}")
+            }
         }
     }
 }
@@ -465,6 +492,8 @@ struct WriteDriver {
     cursor: u32,
     frame: Option<Vec<u8>>,
     outcome: Option<Result<(), String>>,
+    /// Extra JSON payload returned by a read command (op 77), if any.
+    data: Option<String>,
 }
 
 impl WriteDriver {
@@ -477,6 +506,7 @@ impl WriteDriver {
             cursor: 0,
             frame: None,
             outcome: None,
+            data: None,
         }
     }
 
@@ -552,6 +582,19 @@ impl WriteDriver {
         // an op-41/op-71 echo is 9 bytes, and the pedal uses the echoed length.
         self.cursor = self.cursor.wrapping_add(write_cursor_advance(bytes));
 
+        // Op 77 answers with the whole Global EQ in key 104; keep it as JSON
+        // so the page can populate the dialog from the pedal instead of a
+        // backup.
+        if matches!(self.command, Command::GlobalEqGet { .. }) {
+            let Some(readback) = decode_global_eq_readback(bytes) else {
+                let message = "the pedal did not return the Global EQ state".to_owned();
+                self.outcome = Some(Err(message.clone()));
+                self.stage = Stage::Done;
+                return Err(message);
+            };
+            self.data = Some(global_eq_json(&readback));
+        }
+
         self.status_received = true;
         if let Some(next) = self.command.follow_up() {
             self.seq = self.seq.wrapping_add(1);
@@ -573,7 +616,10 @@ impl WriteDriver {
     fn result_json(&self) -> Option<String> {
         let outcome = self.outcome.as_ref()?;
         Some(match outcome {
-            Ok(()) => "{\"ok\":true}".to_owned(),
+            Ok(()) => match &self.data {
+                Some(data) => format!("{{\"ok\":true,\"data\":{data}}}"),
+                None => "{\"ok\":true}".to_owned(),
+            },
             Err(message) => {
                 let mut out = String::from("{\"ok\":false,\"message\":");
                 push_json_string(&mut out, message);
@@ -905,6 +951,20 @@ pub(crate) fn push_json_string(out: &mut String, value: &str) {
         }
     }
     out.push('"');
+}
+
+/// JSON view of an op-77 Global EQ readback.
+///
+/// `values` keeps the wire order of key `55` so the page can map the known
+/// indices and ignore the two the capture never changed.
+fn global_eq_json(readback: &GlobalEqReadback) -> String {
+    let values = readback
+        .values
+        .iter()
+        .map(|value| value.to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    format!("{{\"enable\":{},\"values\":[{}]}}", readback.enable, values)
 }
 
 /// One recall-preset command (operation 20), driven packet by packet.
@@ -2400,6 +2460,187 @@ impl ChainWriteFlow {
     }
 }
 
+/// Write one Global EQ scalar (operation 25).
+///
+/// Captured from POD Go Edit 2.50 on 2026-12-08: `{102, 100: 25, 101: {118:
+/// field, 119: value}}`. `boolean` selects the MessagePack bool used by the
+/// bypass field; every other field is a 32-bit float.
+#[wasm_bindgen]
+#[derive(Debug)]
+pub struct GlobalEqWriteFlow {
+    driver: WriteDriver,
+}
+
+#[wasm_bindgen]
+impl GlobalEqWriteFlow {
+    /// Create the flow. `field` is one of the op-25 ids (`190`…`200`, `203`).
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the field or value cannot be encoded.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        field: u32,
+        value: f64,
+        boolean: bool,
+        transaction: u32,
+    ) -> Result<GlobalEqWriteFlow, String> {
+        let value = if boolean {
+            GlobalEqValue::Bool(value != 0.0)
+        } else {
+            GlobalEqValue::Float(value as f32)
+        };
+        Ok(Self {
+            driver: WriteDriver::new(Command::GlobalEqSet {
+                field,
+                value,
+                transaction,
+            }),
+        })
+    }
+
+    /// Replay the handshake from its first packet after a timeout.
+    #[wasm_bindgen]
+    pub fn restart_handshake(&mut self) {
+        self.driver.restart_handshake();
+    }
+
+    /// Current phase: `handshake`, `command` or `done`.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn phase(&self) -> String {
+        self.driver.phase().to_owned()
+    }
+
+    /// Timeout the page should apply to the next read.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn timeout_ms(&self) -> u32 {
+        self.driver.timeout_ms()
+    }
+
+    /// Next frame to send, or `undefined` when the flow is finished.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn next_request(&self) -> Option<Vec<u8>> {
+        self.driver.next_request()
+    }
+
+    /// Consume one response for the last request.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the flow is already finished or the pedal
+    /// rejected the command.
+    #[wasm_bindgen]
+    pub fn accept_response(&mut self, bytes: &[u8]) -> Result<(), String> {
+        self.driver.accept_response(bytes)
+    }
+
+    /// True once the device answered with a status (or the flow failed).
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn is_finished(&self) -> bool {
+        self.driver.is_finished()
+    }
+
+    /// JSON result: `{"ok":true}` or `{"ok":false,"message":"…"}`.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn result_json(&self) -> Option<String> {
+        self.driver.result_json()
+    }
+
+    /// Configuration used for diagnostics.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn describe(&self) -> String {
+        self.driver.describe()
+    }
+}
+
+/// Read the whole Global EQ (operation 77).
+///
+/// The result JSON carries `data: {enable, values}` where `values` is the
+/// 13-number array of key `55` in wire order (low freq, low Q, low gain, mid
+/// freq, mid Q, mid gain, high freq, high Q, high gain, low cut, high cut,
+/// then two unchanged numbers).
+#[wasm_bindgen]
+#[derive(Debug)]
+pub struct GlobalEqReadFlow {
+    driver: WriteDriver,
+}
+
+#[wasm_bindgen]
+impl GlobalEqReadFlow {
+    /// Create the read flow.
+    #[wasm_bindgen(constructor)]
+    pub fn new(transaction: u32) -> GlobalEqReadFlow {
+        Self {
+            driver: WriteDriver::new(Command::GlobalEqGet { transaction }),
+        }
+    }
+
+    /// Replay the handshake from its first packet after a timeout.
+    #[wasm_bindgen]
+    pub fn restart_handshake(&mut self) {
+        self.driver.restart_handshake();
+    }
+
+    /// Current phase: `handshake`, `command` or `done`.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn phase(&self) -> String {
+        self.driver.phase().to_owned()
+    }
+
+    /// Timeout the page should apply to the next read.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn timeout_ms(&self) -> u32 {
+        self.driver.timeout_ms()
+    }
+
+    /// Next frame to send, or `undefined` when the flow is finished.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn next_request(&self) -> Option<Vec<u8>> {
+        self.driver.next_request()
+    }
+
+    /// Consume one response for the last request.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the flow is already finished or the pedal
+    /// rejected the command.
+    #[wasm_bindgen]
+    pub fn accept_response(&mut self, bytes: &[u8]) -> Result<(), String> {
+        self.driver.accept_response(bytes)
+    }
+
+    /// True once the device answered with a status (or the flow failed).
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn is_finished(&self) -> bool {
+        self.driver.is_finished()
+    }
+
+    /// JSON result, including `data` with the readback.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn result_json(&self) -> Option<String> {
+        self.driver.result_json()
+    }
+
+    /// Configuration used for diagnostics.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn describe(&self) -> String {
+        self.driver.describe()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2970,5 +3211,94 @@ mod tests {
         let result = flow.result_json().unwrap();
         assert!(result.contains("\"ok\":false"), "{result}");
         assert!(result.contains("status 5"), "{result}");
+    }
+
+    fn global_eq_response(transaction: u16, enable: bool) -> Vec<u8> {
+        let values = [
+            110.0_f32, 0.707, 0.0, 2000.0, 0.707, 0.0, 8000.0, 0.707, 0.0, 19.9, 20100.0, 0.0, 0.0,
+        ]
+        .into_iter()
+        .map(Value::F32)
+        .collect();
+        let body = msgpack::encode(&Value::map(vec![
+            (Value::uint(102), Value::uint(u64::from(transaction))),
+            (Value::uint(103), Value::uint(0)),
+            (
+                Value::uint(104),
+                Value::map(vec![
+                    (Value::uint(63), Value::Bool(enable)),
+                    (Value::uint(55), Value::array(values)),
+                ]),
+            ),
+        ]))
+        .unwrap();
+        let mut frame = vec![0u8; 16];
+        frame.extend_from_slice(&[0x00, 0x00, 0x06, 0x00]);
+        frame.extend_from_slice(&(body.len() as u16).to_le_bytes());
+        frame.extend_from_slice(&[0x00, 0x00]);
+        frame.extend_from_slice(&body);
+        frame
+    }
+
+    #[test]
+    fn global_eq_write_carries_the_field_and_value() {
+        let mut flow = GlobalEqWriteFlow::new(192, 4.5, false, 1097).unwrap();
+        drive_handshake(&mut flow.driver);
+        let command = flow.next_request().unwrap();
+        let parsed = podgo_protocol::frame::Frame::parse(&command).unwrap();
+        let body = podgo_protocol::open::payload(&parsed).unwrap();
+        let (value, _) = msgpack::decode_prefix(body).unwrap();
+        assert_eq!(value.get_u64(100).unwrap().as_u64(), Some(25));
+        let inner = value.get_u64(101).unwrap();
+        assert_eq!(inner.get_u64(118).unwrap().as_u64(), Some(192));
+        assert_eq!(inner.get_u64(119).unwrap().as_f64(), Some(4.5));
+        assert!(flow.describe().contains("field=192"));
+
+        flow.accept_response(&framed_status(1097, 0, None)).unwrap();
+        assert!(flow.is_finished());
+        assert_eq!(flow.result_json().as_deref(), Some("{\"ok\":true}"));
+    }
+
+    #[test]
+    fn global_eq_write_sends_the_bypass_as_a_bool() {
+        let mut flow = GlobalEqWriteFlow::new(203, 1.0, true, 1094).unwrap();
+        drive_handshake(&mut flow.driver);
+        let command = flow.next_request().unwrap();
+        let parsed = podgo_protocol::frame::Frame::parse(&command).unwrap();
+        let body = podgo_protocol::open::payload(&parsed).unwrap();
+        let (value, _) = msgpack::decode_prefix(body).unwrap();
+        let inner = value.get_u64(101).unwrap();
+        assert_eq!(inner.get_u64(119).unwrap().as_bool(), Some(true));
+    }
+
+    #[test]
+    fn global_eq_read_returns_the_state_as_data() {
+        let mut flow = GlobalEqReadFlow::new(1110);
+        drive_handshake(&mut flow.driver);
+        let command = flow.next_request().unwrap();
+        let parsed = podgo_protocol::frame::Frame::parse(&command).unwrap();
+        let body = podgo_protocol::open::payload(&parsed).unwrap();
+        let (value, _) = msgpack::decode_prefix(body).unwrap();
+        assert_eq!(value.get_u64(100).unwrap().as_u64(), Some(77));
+
+        flow.accept_response(&global_eq_response(1110, true))
+            .unwrap();
+        assert!(flow.is_finished());
+        let result = flow.result_json().unwrap();
+        assert!(result.starts_with("{\"ok\":true,\"data\":{"), "{result}");
+        assert!(result.contains("\"enable\":true"), "{result}");
+        assert!(result.contains("\"values\":[110,"), "{result}");
+        assert!(result.contains(",20100,"), "{result}");
+    }
+
+    #[test]
+    fn global_eq_read_fails_without_a_state_body() {
+        let mut flow = GlobalEqReadFlow::new(1110);
+        drive_handshake(&mut flow.driver);
+        assert!(flow.accept_response(&framed_status(1110, 0, None)).is_err());
+        assert!(flow.is_finished());
+        let result = flow.result_json().unwrap();
+        assert!(result.contains("\"ok\":false"), "{result}");
+        assert!(result.contains("Global EQ state"), "{result}");
     }
 }
