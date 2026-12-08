@@ -6,6 +6,13 @@ semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+- **EXP Min/Max sliders sit behind a Developer tools toggle.** Assigning
+  EXP 1/2 or EXP Toe still works, but their **Min**/**Max** sliders stay
+  hidden until **Developer tools → EXP controller test** is ticked (remembered
+  in the browser), and the editor refuses to write an EXP sweep while it is
+  off. Footswitches always show the sliders. New assignments start at
+  **Min 0 %** and **Max 100 %**. The gate exists because the live op-37 sweep
+  endpoints are not hardware-validated yet.
 - **Min/Max sweep for controller assignments.** A parameter that follows
   EXP 1/2, FS 1–8 or EXP Toe now shows compact **Min** and **Max** sliders
   under its controller menu (*POD Go Edit 2.50* pilot's guide, pp. 32–33).

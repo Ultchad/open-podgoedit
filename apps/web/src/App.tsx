@@ -118,6 +118,9 @@ import {
   removeImportedBlock,
   SNAPSHOT_CONTROLLER_WIRE,
   isSnapshotController,
+  EXP_CONTROLLER_1,
+  EXP_CONTROLLER_2,
+  EXP_TOE_CONTROLLER,
   controllerLabel,
   footswitchSwitchLabel,
   structureToEditPreset,
@@ -482,6 +485,21 @@ export default function App() {
       return false;
     }
   });
+  /**
+   * Permit the Min/Max sweep on EXP controllers (EXP 1/2 and EXP Toe). Their
+   * op-37 sweep writes are capture-backed but not hardware-validated, so they
+   * stay off until Developer tools > EXP controller test is ticked;
+   * footswitches are unaffected.
+   */
+  const [featureExpController, setFeatureExpController] = useState<boolean>(
+    () => {
+      try {
+        return localStorage.getItem('podgo.feature.exp-controller') === '1';
+      } catch {
+        return false;
+      }
+    },
+  );
   /**
    * User slot the pedal had active when it was last read.
    *
@@ -4401,6 +4419,17 @@ export default function App() {
     if (isSnapshotController(existing.controller)) {
       return;
     }
+    // EXP 1/2 (and the toe switch) write op 37 endpoints that no hardware test
+    // has confirmed yet; they need Developer tools > EXP controller test. The
+    // inspector hides their sliders too, so this is a guard, not the UI.
+    if (
+      (existing.controller === EXP_CONTROLLER_1 ||
+        existing.controller === EXP_CONTROLLER_2 ||
+        existing.controller === EXP_TOE_CONTROLLER) &&
+      !featureExpController
+    ) {
+      return;
+    }
     const clamp = (value: number) =>
       Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
     const nextMin = clamp(min);
@@ -7280,6 +7309,7 @@ export default function App() {
               }
               onMoveBlock={workingDoc || connected ? moveBlock : undefined}
               canMoveLive={featureMove && connected && activePresetLoaded}
+              allowExpRange={featureExpController}
               onSetInputType={
                 connected && activePresetLoaded && !workingDoc
                   ? (index) => {
@@ -7549,6 +7579,39 @@ export default function App() {
               <span className="feature-toggle-desc">
                 Allow reordering the chain live (operation 21). Off by default:
                 a pedal crash on 2026-11-24 is why it needs testing first.
+              </span>
+            </span>
+          </label>
+          <label className="feature-toggle">
+            <input
+              id="feature-exp-controller"
+              type="checkbox"
+              checked={featureExpController}
+              onChange={() => {
+                const next = !featureExpController;
+                setFeatureExpController(next);
+                try {
+                  localStorage.setItem(
+                    'podgo.feature.exp-controller',
+                    next ? '1' : '0',
+                  );
+                } catch {
+                  /* ignore storage failures */
+                }
+                appendLog(
+                  next
+                    ? 'Feature in Deployment: EXP controller test ENABLED. Min/Max is editable for EXP 1/2 and EXP Toe (op-37 endpoints are not yet hardware-validated).'
+                    : 'Feature in Deployment: EXP controller test disabled. Min/Max stays on footswitches only.',
+                );
+              }}
+            />
+            <span>
+              <span className="feature-toggle-name">EXP controller test</span>
+              <span className="feature-toggle-desc">
+                Show the Min/Max sweep for EXP 1/2 and EXP Toe (operation 37
+                keys <code>72</code>/<code>73</code>). Off by default because
+                those endpoints are not yet capture-confirmed; footswitches
+                always show it.
               </span>
             </span>
           </label>

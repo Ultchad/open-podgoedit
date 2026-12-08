@@ -67,6 +67,11 @@ interface Props {
   onMoveBlock?: (from: number, to: number) => void;
   /** When set, the live chain-reorder (op 21, Feature in Deployment) is armed. */
   canMoveLive?: boolean;
+  /**
+   * Show the Min/Max sweep for EXP controllers (Feature in Deployment). Off
+   * by default: the op-37 endpoints are not hardware-validated yet.
+   */
+  allowExpRange?: boolean;
   /** Select one snapshot in an offline draft. */
   onSelectSnapshot?: (index: number) => void;
   /** Rename one snapshot; absent for read-only presets. */
@@ -141,6 +146,7 @@ export default function PresetView({
   onEditCopy,
   onMoveBlock,
   canMoveLive,
+  allowExpRange = false,
   onSelectSnapshot,
   onRenameSnapshot,
   onSetSnapshotLedColor,
@@ -748,6 +754,7 @@ export default function PresetView({
             : undefined
         }
         canAssignController={canAssignController}
+        allowExpRange={allowExpRange}
         onSetInputType={onSetInputType}
         onSetBlockEnabled={
           onSetBlockEnabled && blockIndex !== null

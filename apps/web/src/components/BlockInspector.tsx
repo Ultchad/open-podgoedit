@@ -106,6 +106,11 @@ interface Props {
   /** True when controller authoring is available (offline draft or connected
    * live pedal with the active preset loaded). */
   canAssignController: boolean;
+  /**
+   * Show the Min/Max sweep for EXP controllers (Developer tools > EXP
+   * controller test). Off by default: op-37 endpoints are not validated yet.
+   */
+  allowExpRange?: boolean;
   /** 0-based switch group that toggles this block's bypass, when assigned. */
   footswitchGroup?: number;
   /** Assign/remove this block's bypass footswitch (op 56/57 live or offline). */
@@ -137,6 +142,7 @@ export default function BlockInspector({
   onSetParamController,
   onSetParamRange,
   canAssignController,
+  allowExpRange = false,
   footswitchGroup,
   onSetBypassSwitch,
   onSetBlockEnabled,
@@ -382,6 +388,7 @@ export default function BlockInspector({
             onSetParamController={onSetParamController}
             onSetParamRange={onSetParamRange}
             canAssignController={canAssignController}
+            allowExpRange={allowExpRange}
           />
         </>
       )}
@@ -413,6 +420,7 @@ function ParamList({
   onSetParamController,
   onSetParamRange,
   canAssignController,
+  allowExpRange = false,
 }: {
   entry: ChainEntry;
   io: IoKind | null;
@@ -435,6 +443,7 @@ function ParamList({
     max: number,
   ) => void;
   canAssignController: boolean;
+  allowExpRange?: boolean;
 }) {
   const values: ChainParamValue[] =
     'params' in entry ? (entry.params as ChainParamValue[]) : [];
@@ -490,6 +499,7 @@ function ParamList({
                 : undefined
             }
             canAssignController={canAssignController}
+            allowExpRange={allowExpRange}
           />
         );
       })}
@@ -513,6 +523,7 @@ function ParamRow({
   onSetController,
   onSetRange,
   canAssignController,
+  allowExpRange,
 }: {
   entry: ChainEntry;
   param: CatalogParam | null;
@@ -536,6 +547,8 @@ function ParamRow({
   onSetRange?: (controller: number, min: number, max: number) => void;
   /** Controller authoring is available (offline draft or connected live). */
   canAssignController: boolean;
+  /** Show the Min/Max sweep for EXP controllers (Feature in Deployment). */
+  allowExpRange?: boolean;
 }) {
   const fraction = valueFraction(param, value);
   const [rangeMin, rangeMax] = paramRange(param);
@@ -691,16 +704,21 @@ function ParamRow({
 
   // Min/Max sweep: only EXP pedals and footswitches take one (Snapshots has a
   // per-snapshot value instead). The editor documents Min > Max as the way to
-  // reverse a sweep, so the two sliders are independent.
+  // reverse a sweep, so the two sliders are independent. EXP 1/2 and the toe
+  // switch write op-37 endpoints that are not hardware-validated yet, so their
+  // sliders wait for Developer tools > EXP controller test; footswitches do
+  // not.
+  const expController =
+    controller === EXP_CONTROLLER_1 ||
+    controller === EXP_CONTROLLER_2 ||
+    controller === EXP_TOE_CONTROLLER;
   const sweepable =
-    (controller === EXP_CONTROLLER_1 ||
-      controller === EXP_CONTROLLER_2 ||
-      controller === EXP_TOE_CONTROLLER ||
-      (controller !== undefined &&
-        controller >= FOOTSWITCH_CONTROLLER_MIN &&
-        controller <= FOOTSWITCH_CONTROLLER_MAX)) &&
-    !snapshotControlled;
-  const showRange = sweepable && onSetRange !== undefined;
+    (expController && allowExpRange) ||
+    (controller !== undefined &&
+      controller >= FOOTSWITCH_CONTROLLER_MIN &&
+      controller <= FOOTSWITCH_CONTROLLER_MAX);
+  const showRange =
+    sweepable && !snapshotControlled && onSetRange !== undefined;
   const minPercent = Math.round(controllerMin * 100);
   const maxPercent = Math.round(controllerMax * 100);
   const positionPercent =

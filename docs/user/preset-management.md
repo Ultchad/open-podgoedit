@@ -56,20 +56,26 @@
   controller numbers are inferred, so treat those choices as experimental.
   FS7/FS8 require *Global Settings >
   Switches/Pedals > EXP 2 FS7/8 = FS7/8*.
-- **Set the Min/Max sweep.** Once a parameter follows EXP 1/2, FS 1–8 or EXP
-  Toe, two compact **Min** and **Max** sliders appear under it (pilot's guide
-  pp. 32–33). The values are *controller positions* in percent, not parameter
-  units: **Min** is where the parameter lands with the pedal at heel or the
-  switch off, **Max** at toe or on. A 20 % Min and 75 % Max means each 1 % of
-  pedal travel only moves the parameter through the middle part of its range.
-  Drag a slider or focus it and use the arrow keys; **Home**/**End** jump to 0
-  and 100 %. Set **Min above Max** to reverse the sweep (a warning appears);
-  the editor keeps the crossed values instead of sorting them. **Snapshots**
-  has no sweep because each snapshot stores its own value, so the sliders
-  disappear for it. Min/Max is editable on an offline copy (stored as
-  `@min`/`@max` and exported as `.pgp`) and on a live preset, where it
-  re-sends op 37 with keys `72`/`73`; the live path is not yet validated on
-  hardware.
+- **Set the Min/Max sweep.** Once a parameter follows FS 1–8, two compact
+  **Min** and **Max** sliders appear under it (pilot's guide pp. 32–33). The
+  values are *controller positions* in percent, not parameter units: **Min**
+  is where the parameter lands with the switch off, **Max** with it on. A
+  20 % Min and 75 % Max means each 1 % of control travel only moves the
+  parameter through the middle part of its range. New assignments start at
+  the full sweep, **Min 0 %** and **Max 100 %**. Drag a slider or focus it and
+  use the arrow keys; **Home**/**End** jump to 0 and 100 %. Set **Min above
+  Max** to reverse the sweep (a warning appears); the editor keeps the
+  crossed values instead of sorting them. **Snapshots** has no sweep because
+  each snapshot stores its own value, so the sliders disappear for it. Min/Max
+  is editable on an offline copy (stored as `@min`/`@max` and exported as
+  `.pgp`) and on a live preset, where it re-sends op 37 with keys `72`/`73`.
+- **EXP 1/2 and EXP Toe sweeps are behind a Developer tools toggle.** Those
+  same sliders stay hidden for the expression pedals and the toe switch until
+  **Developer tools → EXP controller test** is ticked, and the editor refuses
+  to write an EXP sweep while it is off. The choice is remembered in the
+  browser. The gate exists because the live op-37 endpoints are not yet
+  validated on hardware; footswitches always show Min/Max.
+
 - **Assign an effect to a footswitch (bypass).** With a block selected, the
   **FS** chip in the inspector header opens **None · FS1–FS8 · EXP Toe**.
   Offline, choosing a switch edits the document (export as `.pgp`) so that

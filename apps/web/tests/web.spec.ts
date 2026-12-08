@@ -12,6 +12,33 @@ async function exportViaMenu(page: Page): Promise<Download> {
   return download;
 }
 
+/**
+ * Enable Developer tools > Feature in Deployment > EXP controller test.
+ *
+ * EXP 1/2 and EXP Toe write op-37 endpoints that are not hardware-validated
+ * yet, so their Min/Max sliders stay hidden until this unvalidated-feature
+ * toggle is on. Footswitches do not need it.
+ */
+async function enableExpControllerTest(page: Page): Promise<void> {
+  const details = page.locator('#developer-tools');
+  if (!(await details.getAttribute('open'))) {
+    await details.locator('> summary').click();
+  }
+  await page.locator('.feature-card #feature-exp-controller').check();
+  await expect(page.locator('.feature-card #feature-exp-controller')).toBeChecked();
+}
+
+/** Re-open the default preset (block tiles only render once it is selected). */
+async function openDefaultPreset(page: Page): Promise<void> {
+  const drawer = page.locator('#preset-librarian');
+  // On a phone the library is a drawer that starts closed.
+  if ((await page.locator('#toggle-presets').isVisible()) && !(await drawer.evaluate((node) => node.classList.contains('is-open')))) {
+    await page.locator('#toggle-presets').click();
+  }
+  await page.locator('.preset-item').first().click();
+  await expect(page.locator('.preset-title .preset-slot')).toHaveText('01A');
+}
+
 // Offline-first WebUI: no pedal is required to browse, edit and export. These
 // tests cover the default library, the draft-then-save contract and the
 // right-click menu. The fake-WebUSB flows live in `usb.spec.ts`.
@@ -629,6 +656,10 @@ test.describe('phone layout', () => {
     await page.goto('/');
     await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
 
+    // EXP strips stay behind the unvalidated-feature toggle; the phone layout
+    // has to reach it by scrolling past the editor.
+    await enableExpControllerTest(page);
+
     // Give the amp's Drive an EXP 1 controller so the range row appears.
     await page.locator('.block-tile').nth(5).click();
     await page.locator('.param-controller').first().click();
@@ -1210,6 +1241,8 @@ test('offers FS7/FS8 and EXP Toe as parameter controllers', async ({ page }) => 
 test('sets the Min/Max sweep of an EXP assignment offline', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  await enableExpControllerTest(page);
+  await openDefaultPreset(page);
 
   // Select the amp block (raw slot 5) and give Drive an EXP 1 controller.
   await page.locator('.block-tile').nth(5).click();
@@ -1757,6 +1790,7 @@ test('Developer tools list the Feature in Deployment toggle, off by default', as
   const section = page.locator('.feature-card');
   await expect(section).toBeVisible();
   await expect(section.getByText('Effect displacement')).toBeVisible();
+  await expect(section.getByText('EXP controller test', { exact: true })).toBeVisible();
   // Select-effect-on-click is a normal app behaviour now, not a dev toggle.
   await expect(section.getByText('Select effect on click')).toHaveCount(0);
 
@@ -1764,4 +1798,50 @@ test('Developer tools list the Feature in Deployment toggle, off by default', as
   await expect(section.locator('#feature-move')).not.toBeChecked();
   await section.locator('#feature-move').check();
   await expect(section.locator('#feature-move')).toBeChecked();
+});
+
+test('the EXP controller test toggle gates Min/Max for EXP and keeps it for footswitches', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+
+  const details = page.locator('#developer-tools');
+  const toggle = page.locator('.feature-card #feature-exp-controller');
+  await details.locator('> summary').click();
+  // Off by default: the op-37 EXP endpoints are not hardware-validated.
+  await expect(toggle).not.toBeChecked();
+
+  // Footswitches always take a sweep, even with the toggle off.
+  await page.locator('.block-tile').nth(5).click();
+  const controller = page.locator('.param-controller').first();
+  const menu = page.getByRole('menu', { name: /Controller for Drive/ });
+  await controller.click();
+  await menu.getByRole('menuitem', { name: 'FS 3' }).click();
+  await expect(controller).toHaveText('FS3');
+  await expect(page.locator('#param-min-0')).toBeVisible();
+
+  // EXP 1 shows no Min/Max while the toggle is off, and stays that way.
+  await controller.click();
+  await menu.getByRole('menuitem', { name: 'None' }).click();
+  await controller.click();
+  await menu.getByRole('menuitem', { name: 'EXP 1' }).click();
+  await expect(controller).toHaveText('EXP1');
+  await expect(page.locator('#param-min-0')).toHaveCount(0);
+  await expect(page.locator('.param-range-ctl')).toHaveCount(0);
+
+  // Enabling the toggle reveals the sliders at the full sweep (0 %/100 %).
+  await toggle.check();
+  await expect(page.locator('#param-min-0')).toBeVisible();
+  const readRow = () =>
+    page.locator('.param-range-line').evaluateAll((rows) =>
+      rows.map((row) => row.querySelector('.param-range-pct')?.textContent),
+    );
+  expect(await readRow()).toEqual(['0%', '100%']);
+
+  // The choice is remembered across a reload.
+  await page.reload();
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  await details.locator('> summary').click();
+  await expect(toggle).toBeChecked();
 });
