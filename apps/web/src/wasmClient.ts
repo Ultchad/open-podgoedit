@@ -155,6 +155,7 @@ export {
   ChainWriteFlow,
   ControllerAssignFlow,
   ControllerRemoveFlow,
+  ControllerSweepFlow,
   InputTypeFlow,
   ModelWriteFlow,
   ParamWriteFlow,

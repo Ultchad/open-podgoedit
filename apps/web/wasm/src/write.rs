@@ -23,7 +23,8 @@
 use podgo_protocol::write::{
     build_chain_frame, decode_write_status, encode_block_focus, encode_bypass_assign,
     encode_bypass_remove, encode_chain_upload, encode_controller_remove, encode_input_type,
-    encode_param_controller, encode_recall_preset, encode_remove_effect, encode_save_preset,
+    encode_param_controller, encode_param_controller_sweep, encode_recall_preset,
+    encode_remove_effect, encode_save_preset,
     encode_set_bypass, encode_set_model, encode_set_param, encode_set_param_bool,
     encode_snapshot_led_color, encode_snapshot_param, encode_snapshot_recall,
     encode_snapshot_rename, validate_preset_name, validate_snapshot_name, write_cursor_advance,
@@ -127,6 +128,14 @@ enum Command {
         param: u32,
         controller: u32,
         assigned: bool,
+        transaction: u32,
+    },
+    ParamControllerSweep {
+        block: u32,
+        param: u32,
+        controller: u32,
+        min: f64,
+        max: f64,
         transaction: u32,
     },
     BlockFocus {
@@ -265,6 +274,25 @@ impl Command {
                 cursor,
             )
             .map_err(|err| err.to_string()),
+            Self::ParamControllerSweep {
+                block,
+                param,
+                controller,
+                min,
+                max,
+                transaction,
+            } => encode_param_controller_sweep(
+                *block,
+                *param,
+                u64::from(*controller),
+                true,
+                *min,
+                *max,
+                u64::from(*transaction),
+                seq,
+                cursor,
+            )
+            .map_err(|err| err.to_string()),
             Self::BlockFocus { block, transaction } => {
                 encode_block_focus(*block, u64::from(*transaction), seq, cursor)
                     .map_err(|err| err.to_string())
@@ -396,6 +424,16 @@ impl Command {
                 transaction,
             } => format!(
                 "param controller block={block} param={param} controller={controller} assigned={assigned} transaction={transaction}"
+            ),
+            Self::ParamControllerSweep {
+                block,
+                param,
+                controller,
+                min,
+                max,
+                transaction,
+            } => format!(
+                "param controller sweep block={block} param={param} controller={controller} min={min} max={max} transaction={transaction}"
             ),
             Self::BlockFocus { block, transaction } => {
                 format!("block focus block={block} transaction={transaction}")
@@ -1361,6 +1399,109 @@ impl ControllerAssignFlow {
                 param,
                 controller,
                 assigned,
+                transaction,
+            }),
+        })
+    }
+
+    /// Replay the handshake from its first packet after a timeout.
+    #[wasm_bindgen]
+    pub fn restart_handshake(&mut self) {
+        self.driver.restart_handshake();
+    }
+
+    /// Current phase: `handshake`, `command` or `done`.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn phase(&self) -> String {
+        self.driver.phase().to_owned()
+    }
+
+    /// Timeout the page should apply to the next read.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn timeout_ms(&self) -> u32 {
+        self.driver.timeout_ms()
+    }
+
+    /// Next frame to send, or `undefined` when the flow is finished.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn next_request(&self) -> Option<Vec<u8>> {
+        self.driver.next_request()
+    }
+
+    /// Consume one response for the last request.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the flow is already finished or the pedal
+    /// rejected the command.
+    #[wasm_bindgen]
+    pub fn accept_response(&mut self, bytes: &[u8]) -> Result<(), String> {
+        self.driver.accept_response(bytes)
+    }
+
+    /// True once the device answered with a status (or the flow failed).
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn is_finished(&self) -> bool {
+        self.driver.is_finished()
+    }
+
+    /// JSON result: `{"ok":true}` or `{"ok":false,"message":"…"}`.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn result_json(&self) -> Option<String> {
+        self.driver.result_json()
+    }
+
+    /// Configuration used for diagnostics.
+    #[wasm_bindgen]
+    #[must_use]
+    pub fn describe(&self) -> String {
+        self.driver.describe()
+    }
+}
+
+/// Move the Min/Max sweep of an existing controller assignment (op 37).
+///
+/// Same frame as [`ControllerAssignFlow`], with keys `72`/`73` set to the
+/// requested controller positions (`0`…`1`) instead of the fixed `0`/`1`.
+/// `min > max` is kept: the editor documents it as the way to reverse a
+/// sweep. The editor has no capture of a Min/Max drag, so this is **ITM**:
+/// the frame shape is the captured assign frame, the endpoints are not.
+#[wasm_bindgen]
+#[derive(Debug)]
+pub struct ControllerSweepFlow {
+    driver: WriteDriver,
+}
+
+#[wasm_bindgen]
+impl ControllerSweepFlow {
+    /// Create the flow. `block` is the raw chain index, `param` the catalog
+    /// position, `controller` the on-wire controller number, and `min`/`max`
+    /// the controller positions (`0`…`1`).
+    ///
+    /// # Errors
+    ///
+    /// Returns a message when the parameters cannot be encoded.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        block: u32,
+        param: u32,
+        controller: u32,
+        min: f64,
+        max: f64,
+        transaction: u32,
+    ) -> Result<ControllerSweepFlow, String> {
+        Ok(Self {
+            driver: WriteDriver::new(Command::ParamControllerSweep {
+                block,
+                param,
+                controller,
+                min,
+                max,
                 transaction,
             }),
         })

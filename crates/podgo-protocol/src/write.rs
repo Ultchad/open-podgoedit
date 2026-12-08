@@ -670,11 +670,13 @@ pub fn encode_snapshot_led_color(
 /// [`SNAPSHOT_CONTROLLER_WIRE`] = Snapshots). `assigned` maps to key `29`; the
 /// captured editor only shows the assigning direction (`true`).
 ///
-/// EXP and footswitch assignments also carry `72: 0.0` and `73: 1.0`, the
-/// controller's minimum and maximum. The captured Snapshots frame omits them
-/// (the pedal echoes the same defaults in op 34), so they are sent only for
-/// EXP/FS. This pins the sweep to 0–100 % instead of keeping the previous
-/// controller's endpoints when a parameter is reassigned.
+/// EXP and footswitch assignments also carry `72`/`73`, the controller's
+/// minimum and maximum sweep. The captured Snapshots frame omits them (the
+/// pedal echoes the same defaults in op 34), so they are sent only for
+/// EXP/FS. [`encode_param_controller`] pins them to `0.0`/`1.0` (0–100 %);
+/// [`encode_param_controller_sweep`] writes the requested endpoints, which is
+/// how the editor's Min/Max sliders move. Both are `0..=1` controller
+/// positions; `min > max` reverses the sweep (a documented editor trick).
 ///
 /// # Errors
 ///
@@ -688,6 +690,41 @@ pub fn encode_param_controller(
     seq: u8,
     cursor: u32,
 ) -> Result<Vec<u8>, ProtocolError> {
+    encode_param_controller_sweep(
+        block,
+        param,
+        controller,
+        assigned,
+        0.0,
+        1.0,
+        transaction,
+        seq,
+        cursor,
+    )
+}
+
+/// Build an op-37 frame whose controller sweep is `min`…`max` (`0..=1`).
+///
+/// Keys `72`/`73` are only sent for EXP and footswitch controllers, like
+/// [`encode_param_controller`]. The values are clamped to `0..=1`; a reversed
+/// pair (`min > max`) is kept, because the editor documents it as the way to
+/// make a pedal or footswitch work backwards.
+///
+/// # Errors
+///
+/// Returns a MessagePack error when encoding fails.
+#[allow(clippy::too_many_arguments)]
+pub fn encode_param_controller_sweep(
+    block: u32,
+    param: u32,
+    controller: u64,
+    assigned: bool,
+    min: f64,
+    max: f64,
+    transaction: u64,
+    seq: u8,
+    cursor: u32,
+) -> Result<Vec<u8>, ProtocolError> {
     let mut inner = vec![
         (Value::uint(98), Value::uint(u64::from(block))),
         (Value::uint(29), Value::Bool(assigned)),
@@ -697,8 +734,15 @@ pub fn encode_param_controller(
         (Value::uint(71), Value::uint(u64::from(param))),
     ];
     if controller != SNAPSHOT_CONTROLLER_WIRE {
-        inner.push((Value::uint(72), Value::F64(0.0)));
-        inner.push((Value::uint(73), Value::F64(1.0)));
+        let clamp = |value: f64| {
+            if value.is_nan() {
+                0.0
+            } else {
+                value.clamp(0.0, 1.0)
+            }
+        };
+        inner.push((Value::uint(72), Value::F64(clamp(min))));
+        inner.push((Value::uint(73), Value::F64(clamp(max))));
     }
     encode_snapshot_body(OP_SNAPSHOT_PARAM, inner, transaction, seq, cursor)
 }
@@ -1556,6 +1600,34 @@ mod tests {
         );
         assert!(snap_inner.get_u64(72).is_none());
         assert!(snap_inner.get_u64(73).is_none());
+    }
+
+    #[test]
+    fn param_controller_sweep_writes_the_requested_min_and_max() {
+        // EXP 1 (wire 1) with a 2.5 → 5.0 sweep (25–50 %), and a reversed pair
+        // that must survive the round trip.
+        for (min, max) in [(0.25_f64, 0.5_f64), (1.0, 0.0), (2.0, -1.0)] {
+            let frame =
+                encode_param_controller_sweep(5, 0, 1, true, min, max, 1008, 0x38, 0x2d3d)
+                    .unwrap();
+            let parsed = Frame::parse(&frame).unwrap();
+            let (value, _) = msgpack::decode_prefix(crate::open::payload(&parsed).unwrap()).unwrap();
+            let inner = value.get_u64(101).unwrap();
+            let expected_min = min.clamp(0.0, 1.0);
+            let expected_max = max.clamp(0.0, 1.0);
+            assert_eq!(inner.get_u64(72).unwrap().as_f64(), Some(expected_min));
+            assert_eq!(inner.get_u64(73).unwrap().as_f64(), Some(expected_max));
+            assert_eq!(inner.get_u64(74).unwrap().as_u64(), Some(1));
+        }
+        // Snapshots keeps the captured shape: no explicit sweep.
+        let snap =
+            encode_param_controller_sweep(5, 0, SNAPSHOT_CONTROLLER_WIRE, true, 0.2, 0.8, 1008, 0x38, 0x2d3d)
+                .unwrap();
+        let parsed = Frame::parse(&snap).unwrap();
+        let (value, _) = msgpack::decode_prefix(crate::open::payload(&parsed).unwrap()).unwrap();
+        let inner = value.get_u64(101).unwrap();
+        assert!(inner.get_u64(72).is_none());
+        assert!(inner.get_u64(73).is_none());
     }
 
     #[test]

@@ -17,6 +17,7 @@ import {
   ChainWriteFlow,
   ControllerAssignFlow,
   ControllerRemoveFlow,
+  ControllerSweepFlow,
   InputTypeFlow,
   ModelWriteFlow,
   ParamBoolFlow,
@@ -104,6 +105,20 @@ export interface ControllerRemoveRequest {
   block: number;
   /** Catalog parameter position whose controller is cleared. */
   param: number;
+}
+
+/** Move an existing controller assignment's sweep (operation 37). */
+export interface ControllerSweepRequest {
+  /** Raw chain index (input is 0). */
+  block: number;
+  /** Catalog parameter position that has the controller. */
+  param: number;
+  /** On-wire controller number (`1` EXP 1, `2` EXP 2, `3..10` FS1..FS8, `12` toe). */
+  controller: number;
+  /** Controller position the parameter reaches at the controller's minimum (`0`…`1`). */
+  min: number;
+  /** Controller position at the maximum (`0`…`1`); below `min` reverses. */
+  max: number;
 }
 
 /** One whole-chain upload (operation 21). */
@@ -547,6 +562,35 @@ export async function assignParamController(
         (transactionCounter += 1),
       ),
     `Contrôleur du block ${request.block}`,
+    onProgress,
+  );
+}
+
+/**
+ * Move the Min/Max sweep of an existing controller assignment (operation 37).
+ *
+ * Re-sends the assignment with keys `72`/`73` set to the requested controller
+ * positions (`0`…`1`); the captured editor frame shape is reused, but no
+ * capture yet shows a Min/Max drag, so this is ITM and unconfirmed on
+ * hardware. A `min` above `max` reverses the sweep.
+ */
+export async function writeControllerRange(
+  device: PodgoConnection,
+  request: ControllerSweepRequest,
+  onProgress?: (message: string) => void,
+): Promise<WriteResult> {
+  return driveWriteFlow(
+    device,
+    () =>
+      new ControllerSweepFlow(
+        request.block,
+        request.param,
+        request.controller,
+        request.min,
+        request.max,
+        (transactionCounter += 1),
+      ),
+    'Plage du contrôleur',
     onProgress,
   );
 }
