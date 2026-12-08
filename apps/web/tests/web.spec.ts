@@ -623,6 +623,44 @@ test.describe('phone layout', () => {
     expect(tileBox?.width ?? 0).toBeGreaterThanOrEqual(44);
   });
 
+  test('stacks the Min/Max sliders with finger-sized lanes on a phone', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+
+    // Give the amp's Drive an EXP 1 controller so the range row appears.
+    await page.locator('.block-tile').nth(5).click();
+    await page.locator('.param-controller').first().click();
+    await page
+      .getByRole('menu', { name: /Controller for Drive/ })
+      .getByRole('menuitem', { name: 'EXP 1' })
+      .click();
+
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const geometry = await page.locator('.param-range-ctl').evaluate((row) => {
+        const rowBox = row.getBoundingClientRect();
+        const rects = Array.from(
+          row.querySelectorAll('.param-range-slider'),
+        ).map((item) => item.getBoundingClientRect());
+        return {
+          height: rects[0].height,
+          stacked: rects[1].top > rects[0].top,
+          fits: row.scrollWidth <= row.clientWidth + 1,
+          clipped: rects.some(
+            (rect) => rect.right > rowBox.right + 1 || rect.left < rowBox.left - 1,
+          ),
+        };
+      });
+      // One slider per line, each a 44 px touch lane, without overflow.
+      expect(geometry.stacked).toBe(true);
+      expect(geometry.height).toBeGreaterThanOrEqual(44);
+      expect(geometry.fits).toBe(true);
+      expect(geometry.clipped).toBe(false);
+    }
+  });
+
   test('closes a dialog with Escape and the backdrop', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
@@ -1169,8 +1207,102 @@ test('offers FS7/FS8 and EXP Toe as parameter controllers', async ({ page }) => 
   expect(tone.controller.dsp0.block5.Drive['@controller']).toBe(12);
 });
 
-test('assigns an effect to a footswitch offline and lets blocks share a switch', async ({
-  page,
+test('sets the Min/Max sweep of an EXP assignment offline', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+
+  // Select the amp block (raw slot 5) and give Drive an EXP 1 controller.
+  await page.locator('.block-tile').nth(5).click();
+  const controller = page.locator('.param-controller').first();
+  // No range until a controller that has a sweep is assigned.
+  await expect(page.locator('#param-min-0')).toHaveCount(0);
+  await controller.click();
+  await page
+    .getByRole('menu', { name: /Controller for Drive/ })
+    .getByRole('menuitem', { name: 'EXP 1' })
+    .click();
+  await expect(controller).toHaveText('EXP1');
+
+  // Min/Max are controller positions in percent (manual pp. 32–33), starting
+  // at the full sweep. The inputs are uncontrolled (like the value slider), so
+  // the percent readout is what confirms a drag landed: read it from the DOM.
+  const min = page.locator('#param-min-0');
+  const max = page.locator('#param-max-0');
+  await expect(min).toBeVisible();
+  const readRow = () =>
+    page.locator('.param-range-line').evaluateAll((rows) =>
+      rows.map((row) => row.querySelector('.param-range-pct')?.textContent),
+    );
+  expect(await readRow()).toEqual(['0%', '100%']);
+
+  await min.focus();
+  await min.press('Home');
+  for (let step = 0; step < 20; step += 1) {
+    await min.press('ArrowRight');
+  }
+  await max.focus();
+  await max.press('Home');
+  for (let step = 0; step < 75; step += 1) {
+    await max.press('ArrowRight');
+  }
+  expect(await readRow()).toEqual(['20%', '75%']);
+
+  let file = await exportViaMenu(page);
+  let tone = JSON.parse(
+    await readFile((await file.path())!, 'utf8'),
+  ).data.tone;
+  expect(tone.controller.dsp0.block5.Drive['@controller']).toBe(1);
+  expect(tone.controller.dsp0.block5.Drive['@min']).toBeCloseTo(0.2, 5);
+  expect(tone.controller.dsp0.block5.Drive['@max']).toBeCloseTo(0.75, 5);
+
+  // Crossed handles are kept: Min > Max reverses the sweep (editor trick).
+  await min.focus();
+  await min.press('End');
+  for (let step = 0; step < 20; step += 1) {
+    await min.press('ArrowLeft');
+  }
+  expect((await readRow())[0]).toBe('80%');
+  await expect(page.locator('.param-range-reverse')).toBeVisible();
+  // Each slider move is its own undo entry: one undo steps back one percent
+  // and the crossed pair stays until Min drops below Max.
+  await page.keyboard.press('Control+z');
+  expect((await readRow())[0]).toBe('81%');
+  await expect(page.locator('.param-range-reverse')).toBeVisible();
+  // Re-apply the reversal for the export below.
+  await min.focus();
+  await min.press('Home');
+  for (let step = 0; step < 80; step += 1) {
+    await min.press('ArrowRight');
+  }
+  expect((await readRow())[0]).toBe('80%');
+  file = await exportViaMenu(page);
+  tone = JSON.parse(await readFile((await file.path())!, 'utf8')).data.tone;
+  expect(tone.controller.dsp0.block5.Drive['@min']).toBeCloseTo(0.8, 5);
+  expect(tone.controller.dsp0.block5.Drive['@max']).toBeCloseTo(0.75, 5);
+
+  // Snapshots keeps its per-snapshot value and takes no sweep. Switching
+  // controller *kind* goes through None: the editor refuses to overwrite an
+  // EXP/FS assignment silently.
+  await controller.click();
+  await expect(
+    page.getByRole('menu', { name: /Controller for Drive/ }),
+  ).toBeVisible();
+  await page
+    .getByRole('menu', { name: /Controller for Drive/ })
+    .getByRole('menuitem', { name: 'None' })
+    .click();
+  await expect(controller).not.toHaveText('EXP1');
+  await expect(page.locator('#param-min-0')).toHaveCount(0);
+  await controller.click();
+  await page
+    .getByRole('menu', { name: /Controller for Drive/ })
+    .getByRole('menuitem', { name: 'Snapshots' })
+    .click();
+  await expect(controller).toHaveText('SNAP');
+  await expect(page.locator('#param-min-0')).toHaveCount(0);
+});
+
+test('assigns an effect to a footswitch offline and lets blocks share a switch', async ({  page,
 }) => {
   await page.goto('/');
   await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
