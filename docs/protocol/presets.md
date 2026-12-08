@@ -208,7 +208,10 @@ offline Global settings dialog. `EQ` carries `Enable`, `LowCut`, `LowFreq`,
 `LowGain`, `LowQ`, `MidFreq`, `MidGain`, `MidQ`, `HighFreq`, `HighGain`,
 `HighQ` and `HighCut`; `System` carries `PodGoExp2FSAssign`, `FS78Function`,
 `TempoSelect`, `TempoGlobal` and other device options. The app edits the `EQ`
-values and `PodGoExp2FSAssign` and re-encodes only that member on export. The
+values and `PodGoExp2FSAssign` and re-encodes only that member on export. When
+a pedal is connected, the `EQ` values are also read from and written to the
+device live (operations 77 and 25, see `writes.md` §2.10); the backup export
+keeps using the dialog's `GLOB` copy. The
 `FS78Function` and `TempoSelect` enumerations are observed but **not mapped**:
 no capture yet ties each numeric value to its menu label. Confidence: observed
 (local backup), write path `ITM`.

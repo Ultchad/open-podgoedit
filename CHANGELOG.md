@@ -6,6 +6,15 @@ semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+- **Global EQ reads and writes the pedal.** Opening **Global** with a pedal
+  connected now reads the whole 5-band EQ from the device (operation 77) and
+  seeds the dialog from it instead of from a backup. **Apply** diffs the draft
+  and sends only the values you changed, one operation-25 command each, so the
+  pedal's untouched bands are never overwritten. Live writes require a
+  successful read; offline, the dialog keeps editing the imported `.pgb`
+  exactly as before. Both frames are reproduced byte for byte from a
+  2026-12-08 POD Go Edit capture and are **not hardware-validated** from this
+  build yet. See [Global settings](docs/user/global-settings.md).
 - **EXP Min/Max sliders sit behind a Developer tools toggle.** Assigning
   EXP 1/2 or EXP Toe still works, but their **Min**/**Max** sliders stay
   hidden until **Developer tools → EXP controller test** is ticked (remembered

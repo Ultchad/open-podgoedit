@@ -73,6 +73,9 @@ This page documents the writes this build performs:
   bodies back. The restore frame layout comes from
   `reverse/exports/podgo-backup-restore.pcapng`, but no restore from this build
   has been applied to a pedal yet, see §2.6 and §2.7.
+- **Global EQ (operations 25 and 77)** — read the device-global 5-band EQ and
+  write one changed scalar at a time. Captured from POD Go Edit 2.50 on
+  2026-12-08 (`podgo-webui-a11-p0.pcapng`), see §2.10.
 
 All three paths leave the read-only milestone and are gated so that they can
 never run by accident.
@@ -104,6 +107,8 @@ not independently reproduced).
 | Preset copy/move between slots | Not implemented | When the active preset is the source, op 71 stores it under the destination; a stored body is not re-targeted |
 | Preset restore (op 5, streamed) | Implemented, gated | Op 5 only; **not hardware-validated** |
 | Restore op 9 / 86 / 113 and the final op 254 | **Not implemented** | Semantics unresolved; not needed for a replay of the captured op-5 stream |
+| Global EQ read (77) | Implemented, gated | `{102, 100: 77, 101: {}}`, answered by `{102, 103: 0, 104: {63: enable, 55: [13 numbers]}}`; captured 2026-12-08, **not hardware-validated** |
+| Global EQ write (25) | Implemented, gated | `{102, 100: 25, 101: {118: field, 119: value}}`, one scalar per command; capture-backed, **not hardware-validated** |
 
 `set_param` changes the preset in RAM only. Recalling another preset,
 switching snapshots that restore the parameter, or powering the pedal off
@@ -748,8 +753,89 @@ block, but nothing here has seen it on hardware. If the pedal rejects it, the
 page reports the status in the log and as a notice. Structural writes that
 reorder the chain use op 21 (§2.5d).
 
-## 3. Runtime gates
+### 2.10 Global EQ (operations 25 and 77)
 
+#### 2.10.1 Evidence
+
+`podgo-webui-a11-p0.pcapng` (2026-12-08) records POD Go Edit 2.50 editing the
+Global EQ: **43 op-25 writes**, **6 op-77 reads**, and 60 op-22 notifications
+(`{82: 0, 68: 9, 121: 25, 106: {118: field, 119: value}}`) that echo each
+scalar. The session starts mid-stream, so there is no handshake in the file.
+
+Read request and answer:
+
+```text
+{102: <txn>, 100: 77, 101: {}}
+{102: <txn>, 103: 0, 104: {63: <enable>, 55: [<13 numbers>]}}
+```
+
+`55` is in wire order, and index `n` corresponds to field `190 + n` for the
+first eleven entries:
+
+| Index | Field | Meaning |
+|---|---|---|
+| 0 | 190 | Low band frequency (Hz) |
+| 1 | 191 | Low band Q |
+| 2 | 192 | Low band gain (dB) |
+| 3 | 193 | Mid band frequency (Hz) |
+| 4 | 194 | Mid band Q |
+| 5 | 195 | Mid band gain (dB) |
+| 6 | 196 | High band frequency (Hz) |
+| 7 | 197 | High band Q |
+| 8 | 198 | High band gain (dB) |
+| 9 | 199 | Low cut (Hz) |
+| 10 | 200 | High cut (Hz) |
+| 11 | 201 | returned, never edited in the capture |
+| 12 | 202 | returned, never edited in the capture |
+
+`63` is the bypass flag: `true` = active. Writing a scalar uses the same
+envelope as the other commands:
+
+```text
+{102: <txn>, 100: 25, 101: {118: <field>, 119: <value>}}
+```
+
+`119` is a MessagePack `f32` (`ca`) for frequencies, gains and Q, and a
+`bool` (`c3`/`c2`) for field `203`. The capture shows field `203` toggled
+On → Off → On before the band edits, and each band edited twice (low cut
+frequency; low/mid/high frequency and gain). Q was read but never written.
+
+Two command bytes appear: `0x04` on the first value of a compound edit and
+`0x0c` on the second (for example frequency then gain). Both are accepted and
+the pedal echoes the same value either way, so this build always sends `0x04`
+with **one value per command**.
+
+Golden vectors from the capture (the first is the bypass On, the second a low
+cut drag):
+
+```text
+1e0000188010ed03004d00047b440000010006000e0000008366cd04466419658276cccb77c30000
+220000188010ed03005c0004ae44000001000600120000008366cd04496419658276ccc777ca41aff68e0000
+190000188010ed03007700048b45000001000600090000008366cd0456644d6580000000
+```
+
+The cursor advances by the framed response footprint (`8 + body length`, as
+for every other command), so an op-25 command advances by 17 and the op-77
+answer by 82.
+
+#### 2.10.2 Page behaviour
+
+- Opening the Global window with a pedal connected reads the whole EQ (op 77)
+  and seeds the dialog from the pedal, not from the imported backup. The live
+  poll is paused for the read, like a manual preset read.
+- **Apply** diffs the draft against the last successful read and sends only
+  the changed scalars with op 25, one command each, in field order. Untouched
+  bands are never re-sent, so a stale or default draft cannot overwrite the
+  pedal.
+- Live writes require a successful read: with no readback, Apply only updates
+  the offline backup copy (when one is imported).
+- Offline (no pedal, imported `.pgb`), the dialog keeps working on the backup's
+  `GLOB.EQ` exactly as before.
+
+Status: **ITM** — the encoders match the captured editor frames byte for byte,
+but no frame from this build has been sent to a pedal yet.
+
+## 3. Runtime gates
 A write is sent only when **both** of these hold:
 
 1. the `device-write` Cargo feature is enabled (the WASM crate enables it; the

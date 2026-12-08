@@ -111,8 +111,8 @@ and covered by automatic tests, but has not yet been verified on a POD Go.
 - Live chain reorder (operation 21) stays behind **Developer tools → Feature in
   Deployment** until it is tested on a backed-up User slot.
 - Restoring a full `.pgbak` is destructive and not yet validated on hardware.
-- Live bypass/controller writes, model swaps and Save are capture-backed but
-  not all hardware-validated; the app warns before writing.
+- Live bypass/controller writes, model swaps, Save and the Global EQ writes are
+  capture-backed but not all hardware-validated; the app warns before writing.
 
 ### Not yet implemented from the official editor
 
@@ -120,11 +120,11 @@ Compared with *POD Go Edit 2.50* (see the
 [roadmap](docs/roadmap.md#official-pod-go-edit-250-features-not-yet-implemented)
 for page references and status):
 
-- **Global EQ** — a first, offline version now edits `GLOB.EQ` of an imported
-  `.pgb` (enable, bands, Low/High Cut, *Reset flat*), and the backup export
-  writes it back. It is not a live window yet: no graph, no USB read/write,
-  and the pedal is never written. The official *Window → Global EQ* also has
-  draggable band nodes.
+- **Global EQ** — **Global** reads the pedal's 5-band EQ (op 77) and **Apply**
+  sends only the values you change (op 25), one command each; offline it also
+  edits `GLOB.EQ` of an imported `.pgb` and the backup export writes it back.
+  Capture-backed but not yet hardware-validated, and the official *Window →
+  Global EQ* still has draggable band nodes and a graph this build lacks.
 - **Preferences and device settings** — the EXP 2 / FS7-8 jack mode is
   editable in the same offline dialog; the FS7/8 function, tempo recall and
   snapshot-edit options still need a protocol capture.
@@ -144,7 +144,7 @@ for page references and status):
 **Users**
 - [Connect and read your pedal](docs/user/device-connection.md)
 - [Import & export presets and backups](docs/user/import-export.md)
-- [Global EQ and device settings (offline)](docs/user/global-settings.md)
+- [Global EQ and device settings](docs/user/global-settings.md)
 - [Manage presets](docs/user/preset-management.md)
 - [Troubleshooting](docs/user/troubleshooting.md)
 

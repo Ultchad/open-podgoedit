@@ -26,6 +26,8 @@ device) or `D→H`.
 | SNAPSHOT_LED | H→D | Snapshot LED colour | op 98, `{92: index, 66: palette}` | status `103` + `105:48` | status ≠ 0 | C |
 | SNAPSHOT_PARAM | H→D | Parameter → Snapshots controller | op 37, `{98: block, 29: true, 26: 0, 28: param, 74: 11, 71: param}` | status `103` + `105:34` | status ≠ 0 | C |
 | CHAIN_BLOB | H→D | Full chain write | op 21 | status `103` ∈ {0,1} | status ∉ {0,1} | S |
+| GLOBAL_EQ_GET | H→D | Read the Global EQ | op 77, `{101: {}}` | `104: {63: enable, 55: [13 numbers]}` | status ≠ 0 | C |
+| GLOBAL_EQ_SET | H→D | Write one Global EQ scalar | op 25, `{118: field, 119: value}` | status `103` + `105:22` echo | status ≠ 0 | C |
 
 ## 2. Body keys
 
