@@ -217,6 +217,24 @@ async function writesWithoutFocus(page: Page): Promise<number[][]> {
   return writes.filter((row) => writeOp(row) !== 78);
 }
 
+/** Number of op-77 Global EQ reads the fake pedal answered. */
+async function globalEqReads(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      (window as unknown as { __podgoGlobalEqReads?: number })
+        .__podgoGlobalEqReads ?? 0,
+  );
+}
+
+/** Op-25 Global EQ writes the app sent, as decoded commands. */
+async function globalEqWrites(page: Page): Promise<LooseCommand[]> {
+  return page.evaluate(
+    () =>
+      (window as unknown as { __podgoGlobalEqWrites?: LooseCommand[] })
+        .__podgoGlobalEqWrites ?? [],
+  );
+}
+
 /**
  * In-page fake WebUSB device.
  *
@@ -597,12 +615,25 @@ function fakeWebUsb({
       __podgoRecall?: number[];
       __podgoChain?: number;
       __podgoSnapshots?: Array<LooseCommand>;
+      __podgoGlobalEqReads?: number;
+      __podgoGlobalEqWrites?: Array<LooseCommand>;
     };
     // Snapshot, bypass-assign/remove and controller-remove commands (op
     // 88/89/98/37, op 56/57, op 36) answer status 0 and are recorded for the
     // assertions. They are decoded on their own because their inner keys
     // (92, 66, 74, 29, 102) are not the ones the generic reader follows.
     const loose = looseCommand(request);
+    // Global EQ: op 77 reads the whole state, op 25 writes one scalar. Both
+    // are capture-backed (`podgo-webui-a11-p0.pcapng`, 2026-12-08).
+    if (loose && loose.op === 77) {
+      store.__podgoGlobalEqReads = (store.__podgoGlobalEqReads ?? 0) + 1;
+      return framedWriteAck(request, globalEqBody(loose.tx ?? 0));
+    }
+    if (loose && loose.op === 25) {
+      (store.__podgoGlobalEqWrites ??= []).push(loose);
+      applyGlobalEqWrite(loose.fields);
+      return framedWriteAck(request, statusBody(loose.tx ?? 0));
+    }
     if (
       loose &&
       loose.op !== null &&
@@ -661,6 +692,62 @@ function fakeWebUsb({
     const transaction =
       request.length > 28 ? (request[27] << 8) | request[28] : 0;
     return framedWriteAck(request, statusBody(transaction));
+  }
+
+  // --- Global EQ (op 25 write, op 77 read) -------------------------------
+  //
+  // The page reads the whole EQ with op 77 and writes one changed value at a
+  // time with op 25, like the 2026-12-08 editor capture. The state is kept
+  // here so a second read reflects the writes.
+  const globalEqValues = [
+    110, 0.707, 0, 2000, 0.707, 0, 8000, 0.707, 0, 19.9, 20100, 0, 0,
+  ];
+  let globalEqEnable = true;
+
+  /** `{102: tx, 103: 0, 104: {63: enable, 55: [13 f32]}}`. */
+  function globalEqBody(transaction: number): Uint8Array {
+    const body = new Uint8Array(13 + globalEqValues.length * 5);
+    body.set(
+      [
+        0x83,
+        0x66,
+        0xcd,
+        (transaction >> 8) & 0xff,
+        transaction & 0xff,
+        0x67,
+        0x00,
+        0x68,
+        0x82,
+        0x3f,
+        globalEqEnable ? 0xc3 : 0xc2,
+        0x37,
+        0x9d,
+      ],
+      0,
+    );
+    const view = new DataView(body.buffer);
+    globalEqValues.forEach((value, index) => {
+      body[13 + index * 5] = 0xca;
+      view.setFloat32(14 + index * 5, value, false);
+    });
+    return body;
+  }
+
+  function applyGlobalEqWrite(fields: Record<number, MsgValue>): void {
+    const field = fields[118];
+    const value = fields[119];
+    if (field === 203) {
+      globalEqEnable = value === true;
+      return;
+    }
+    if (
+      typeof field === 'number' &&
+      field >= 190 &&
+      field <= 200 &&
+      typeof value === 'number'
+    ) {
+      globalEqValues[field - 190] = value;
+    }
   }
 
   // --- Chain upload (op 21 on the write channel) ---------------------------
@@ -1831,6 +1918,83 @@ test('sends live parameter edits then stores them with Ctrl+S', async ({
   const destination = stored[101] as { [key: number]: MsgValue };
   expect(destination[107]).toBe(1);
   expect(destination[109]).toBe('US Deluxe Nrm\0');
+
+  expect(errors).toEqual([]);
+});
+
+test('reads the Global EQ from the pedal and sends only changed values', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => errors.push(error.message));
+
+  const fixture = readFileSync(
+    new URL('../public/fixtures/user_setlist.bin', import.meta.url),
+  ).toString('base64');
+  const preset = readFileSync(
+    new URL('../public/fixtures/spec02_obj22_blob.bin', import.meta.url),
+  ).toString('base64');
+  await page.addInitScript(fakeWebUsb, { fixture, preset });
+
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  await openDevTools(page);
+  await page.locator('#connect').click();
+  await expect(page.locator('.device-card .badge')).toHaveText(
+    /POD Go \(fake\)/,
+  );
+  await expect(page.locator('.preset-title')).toContainText('US Deluxe Nrm');
+
+  // No backup is imported: the connection alone opens the Global window and
+  // the dialog starts from the pedal's op-77 read.
+  await expect(page.locator('#global-settings')).toBeEnabled();
+  await page.locator('#global-settings').click();
+  await expect(page.locator('#global-dialog-title')).toHaveText(
+    'Global settings',
+  );
+  await expect(page.locator('.modal-hint')).toContainText(
+    'Read from the connected pedal',
+  );
+  await expect(page.locator('#global-eq-enable')).toBeChecked();
+  await expect(page.locator('#global-eq-low-freq')).toHaveValue('110');
+  await expect(page.locator('#global-eq-low-q')).toHaveValue('0.707');
+  await expect(page.locator('#global-eq-low-cut')).toHaveValue('19.9');
+  await expect(page.locator('#global-eq-high-cut')).toHaveValue('20100');
+  // Device settings need a backup, so that tab stays disabled.
+  await expect(page.locator('#global-tab-device')).toBeDisabled();
+  expect(await globalEqReads(page)).toBe(1);
+
+  // Applying without touching anything writes nothing.
+  await page.locator('#global-apply').click();
+  await expect(page.locator('#global-dialog-title')).toHaveCount(0);
+  expect(await globalEqWrites(page)).toHaveLength(0);
+
+  // A second open reads the pedal again; only the low cut changes.
+  await page.locator('#global-settings').click();
+  await expect(page.locator('.modal-hint')).toContainText(
+    'Read from the connected pedal',
+  );
+  expect(await globalEqReads(page)).toBe(2);
+  await page.locator('#global-eq-low-cut').fill('25');
+  await page.locator('#global-apply').click();
+  await expect.poll(async () => (await globalEqWrites(page)).length).toBe(1);
+
+  const writes = await globalEqWrites(page);
+  expect(writes[0].op).toBe(25);
+  expect(writes[0].fields[118]).toBe(199);
+  expect(Number(writes[0].fields[119])).toBeCloseTo(25, 5);
+  await expect(page.locator('.report.log')).toContainText(
+    'Global EQ: 1 changed value(s) sent to the pedal',
+  );
+
+  // The write reached the fake pedal: a later read shows the new low cut.
+  await page.locator('#global-settings').click();
+  await expect(page.locator('#global-eq-low-cut')).toHaveValue('25');
 
   expect(errors).toEqual([]);
 });
@@ -4036,6 +4200,28 @@ test('assigns and removes an FS controller on a connected preset (op 37/36)', as
     'follows FS3 (operation 37',
   );
 
+  // Narrow the sweep: each Min/Max move re-sends op 37 with keys 72/73. The
+  // frame shape is captured, but the endpoints are ITM (not yet validated).
+  await expect(page.locator('#param-min-0')).toBeVisible();
+  const min = page.locator('#param-min-0');
+  const max = page.locator('#param-max-0');
+  await min.focus();
+  await min.press('Home');
+  for (let step = 0; step < 20; step += 1) {
+    await min.press('ArrowRight');
+  }
+  await max.focus();
+  await max.press('End');
+  for (let step = 0; step < 25; step += 1) {
+    await max.press('ArrowLeft');
+  }
+  const percents = () =>
+    page.locator('.param-range-pct').allTextContents();
+  await expect.poll(percents).toEqual(['20%', '75%']);
+  await expect(page.locator('.report.log')).toContainText(
+    /reaches 20–75% with FS3 \(operation 37, endpoints not yet/,
+  );
+
   // Remove the assignment: op 36.
   await controller.click();
   await page
@@ -4051,28 +4237,56 @@ test('assigns and removes an FS controller on a connected preset (op 37/36)', as
       () =>
         page.evaluate(
           () =>
-            (window as unknown as { __podgoSnapshots?: LooseCommand[] })
-              .__podgoSnapshots?.length ?? 0,
+            (
+              window as unknown as { __podgoSnapshots?: LooseCommand[] }
+            ).__podgoSnapshots?.some((record) => record.op === 36) ?? false,
         ),
       { timeout: 20_000 },
     )
-    .toBe(2);
+    // Wait for the remove frame itself, not just some frame: the sweep writes
+    // are queued and drained one per pass, so the count settles early.
+    .toBe(true);
   void commands;
   const records = await page.evaluate(
     () =>
       (window as unknown as { __podgoSnapshots?: LooseCommand[] })
         .__podgoSnapshots ?? [],
   );
-  expect(records.map((record) => record.op)).toEqual([37, 36]);
+  // Assign (37) first, coalesced sweep writes (37), then the remove (36). No
+  // sweep may follow the remove: it would re-assign the controller on the
+  // pedal after the user asked to clear it.
+  const removeIndex = records.findIndex((record) => record.op === 36);
+  expect(removeIndex).toBeGreaterThan(0);
+  expect(records[records.length - 1].op).toBe(36);
+  expect(records.every((record) => record.op === 37 || record.op === 36)).toBe(
+    true,
+  );
+  const sweepRecords = records.slice(1, removeIndex);
+  expect(sweepRecords.length).toBeGreaterThan(0);
+  for (const record of sweepRecords) {
+    expect(record.command).toBe(0x04);
+    expect(record.fields[74]).toBe(5);
+    expect(record.fields[98]).toBe(1);
+    // The endpoints are controller positions in 0…1.
+    expect(record.fields[72]).toBeGreaterThanOrEqual(0);
+    expect(record.fields[72]).toBeLessThanOrEqual(1);
+    expect(record.fields[73]).toBeGreaterThanOrEqual(0);
+    expect(record.fields[73]).toBeLessThanOrEqual(1);
+  }
+  const lastSweep = sweepRecords[sweepRecords.length - 1];
+  expect(lastSweep.fields[72]).toBeCloseTo(0.2, 5);
+  expect(lastSweep.fields[73]).toBeCloseTo(0.75, 5);
   // Controller removal (op 36) is the one write that uses command byte 0x0c;
   // the assign keeps the normal 0x04.
-  expect(records[0].command).toBe(0x04);
-  expect(records[1].command).toBe(0x0c);
+  const assign = records[0];
+  const remove = records.find((record) => record.op === 36)!;
+  expect(assign.command).toBe(0x04);
+  expect(remove.command).toBe(0x0c);
   // FS 3 is wire controller 5 on op 37; raw chain index is one-based (block 0 -> 1).
-  expect(records[0].fields[74]).toBe(5);
-  expect(records[0].fields[98]).toBe(1);
-  expect(records[1].fields[98]).toBe(1);
-  expect(records[1].fields[28]).toBe(0);
+  expect(assign.fields[74]).toBe(5);
+  expect(assign.fields[98]).toBe(1);
+  expect(remove.fields[98]).toBe(1);
+  expect(remove.fields[28]).toBe(0);
 });
 
 test('assigns and removes a bypass footswitch on a connected preset (op 56/57)', async ({

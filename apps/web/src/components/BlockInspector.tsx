@@ -41,6 +41,7 @@ import type {
   CatalogParam,
   ChainEntry,
   ChainParamValue,
+  ControllerAssignment,
 } from '../types';
 import {
   EXP_CONTROLLER_1,
@@ -74,10 +75,15 @@ interface Props {
   usedModelCategories: ReadonlySet<string>;
   /** Active snapshot (0-based) for the snapshots label. */
   snapshotIndex: number;
-  /** Base controller number per parameter index for this block. */
-  snapshotAssignments: ReadonlyMap<number, number>;
+  /** Base controller assignments for every block of this preset. */
+  controllers: ReadonlyMap<number, ControllerAssignment>;
   /** Parameter indexes that have a stored value in the active snapshot. */
   snapshotValues: ReadonlySet<number>;
+  /**
+   * Playhead positions of the expression pedals (`0` heel … `1` toe) when a
+   * connected pedal reports them; `null` leaves the range bar static.
+   */
+  pedalPositions?: (number | null)[];
   /**
    * Assign or remove a controller on a parameter. `null` clears it. Only
    * available when the page can edit the document (offline draft) or, for
@@ -87,9 +93,24 @@ interface Props {
     paramIndex: number,
     controller: number | null,
   ) => void;
+  /**
+   * Move an existing assignment's Min/Max sweep (controller positions
+   * `0`…`1`); `min > max` reverses it.
+   */
+  onSetParamRange?: (
+    paramIndex: number,
+    controller: number,
+    min: number,
+    max: number,
+  ) => void;
   /** True when controller authoring is available (offline draft or connected
    * live pedal with the active preset loaded). */
   canAssignController: boolean;
+  /**
+   * Show the Min/Max sweep for EXP controllers (Developer tools > EXP
+   * controller test). Off by default: op-37 endpoints are not validated yet.
+   */
+  allowExpRange?: boolean;
   /** 0-based switch group that toggles this block's bypass, when assigned. */
   footswitchGroup?: number;
   /** Assign/remove this block's bypass footswitch (op 56/57 live or offline). */
@@ -115,10 +136,13 @@ export default function BlockInspector({
   onSelectModel,
   usedModelCategories,
   snapshotIndex,
-  snapshotAssignments,
+  controllers,
+  pedalPositions,
   snapshotValues,
   onSetParamController,
+  onSetParamRange,
   canAssignController,
+  allowExpRange = false,
   footswitchGroup,
   onSetBypassSwitch,
   onSetBlockEnabled,
@@ -358,10 +382,13 @@ export default function BlockInspector({
             editable={editable}
             editHint={editHint}
             onEditParam={onEditParam}
-            snapshotAssignments={snapshotAssignments}
+            controllers={controllers}
+            pedalPositions={pedalPositions}
             snapshotValues={snapshotValues}
             onSetParamController={onSetParamController}
+            onSetParamRange={onSetParamRange}
             canAssignController={canAssignController}
+            allowExpRange={allowExpRange}
           />
         </>
       )}
@@ -387,10 +414,13 @@ function ParamList({
   editable,
   editHint,
   onEditParam,
-  snapshotAssignments,
+  controllers,
+  pedalPositions,
   snapshotValues,
   onSetParamController,
+  onSetParamRange,
   canAssignController,
+  allowExpRange = false,
 }: {
   entry: ChainEntry;
   io: IoKind | null;
@@ -399,13 +429,21 @@ function ParamList({
   editable: boolean;
   editHint: string | null;
   onEditParam: (block: number, paramIndex: number, value: number) => void;
-  snapshotAssignments: ReadonlyMap<number, number>;
+  controllers: ReadonlyMap<number, ControllerAssignment>;
+  pedalPositions?: (number | null)[];
   snapshotValues: ReadonlySet<number>;
   onSetParamController?: (
     paramIndex: number,
     controller: number | null,
   ) => void;
+  onSetParamRange?: (
+    paramIndex: number,
+    controller: number,
+    min: number,
+    max: number,
+  ) => void;
   canAssignController: boolean;
+  allowExpRange?: boolean;
 }) {
   const values: ChainParamValue[] =
     'params' in entry ? (entry.params as ChainParamValue[]) : [];
@@ -430,26 +468,41 @@ function ParamList({
       )}
       {writable && editHint && <p className="param-warning">{editHint}</p>}
       {values.length === 0 && <p className="inspector-empty">No parameters.</p>}
-      {params.map((param, index) => (
-        <ParamRow
-          key={index}
-          entry={entry}
-          param={param}
-          index={index}
-          value={values[index] ?? null}
-          color={color}
-          editable={writable && (param?.k === 'cont' || param?.k === 'bool')}
-          controller={snapshotAssignments.get(index)}
-          snapshotStored={snapshotValues.has(index)}
-          onEditParam={onEditParam}
-          onSetController={
-            onSetParamController && param?.k === 'cont'
-              ? (controller) => onSetParamController(index, controller)
-              : undefined
-          }
-          canAssignController={canAssignController}
-        />
-      ))}
+      {params.map((param, index) => {
+        const assignment = controllers.get(index);
+        return (
+          <ParamRow
+            key={index}
+            entry={entry}
+            param={param}
+            index={index}
+            value={values[index] ?? null}
+            color={color}
+            editable={writable && (param?.k === 'cont' || param?.k === 'bool')}
+            controller={assignment?.controller}
+            controllerMin={assignment?.min ?? 0}
+            controllerMax={assignment?.max ?? 1}
+            pedalPosition={
+              assignment ? pedalPositionOf(assignment.controller, pedalPositions) : null
+            }
+            snapshotStored={snapshotValues.has(index)}
+            onEditParam={onEditParam}
+            onSetController={
+              onSetParamController && param?.k === 'cont'
+                ? (controller) => onSetParamController(index, controller)
+                : undefined
+            }
+            onSetRange={
+              onSetParamRange && param?.k === 'cont'
+                ? (controller, min, max) =>
+                    onSetParamRange(index, controller, min, max)
+                : undefined
+            }
+            canAssignController={canAssignController}
+            allowExpRange={allowExpRange}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -462,10 +515,15 @@ function ParamRow({
   color,
   editable,
   controller,
+  controllerMin,
+  controllerMax,
+  pedalPosition,
   snapshotStored,
   onEditParam,
   onSetController,
+  onSetRange,
   canAssignController,
+  allowExpRange,
 }: {
   entry: ChainEntry;
   param: CatalogParam | null;
@@ -475,12 +533,22 @@ function ParamRow({
   editable: boolean;
   /** Base controller number, when this parameter is assigned. */
   controller: number | undefined;
+  /** Controller position (0…1) the parameter reaches with the controller at its minimum. */
+  controllerMin: number;
+  /** Controller position (0…1) the parameter reaches at the maximum. */
+  controllerMax: number;
+  /** Live pedal playhead (0 heel … 1 toe) for this row's controller, if any. */
+  pedalPosition: number | null;
   /** The active snapshot stores a value for this parameter. */
   snapshotStored: boolean;
   onEditParam: (block: number, paramIndex: number, value: number) => void;
   onSetController?: (controller: number | null) => void;
+  /** Move the Min/Max sweep of the existing assignment. */
+  onSetRange?: (controller: number, min: number, max: number) => void;
   /** Controller authoring is available (offline draft or connected live). */
   canAssignController: boolean;
+  /** Show the Min/Max sweep for EXP controllers (Feature in Deployment). */
+  allowExpRange?: boolean;
 }) {
   const fraction = valueFraction(param, value);
   const [rangeMin, rangeMax] = paramRange(param);
@@ -559,6 +627,9 @@ function ParamRow({
   // Controller authoring is available on an offline draft and on a connected
   // live pedal (op 37/36). When neither is true the EXP/FS/snapshots choices
   // stay visible but disabled so the read-only reason is explicit.
+  // `hasController` hides the whole column on stages that take no controller
+  // (input/output, and the looper's read-only rows).
+  const hasController = onSetController !== undefined;
   const controllerItems: PresetMenuEntry[] = [
     {
       id: `controller-none-${index}`,
@@ -631,11 +702,55 @@ function ParamRow({
     },
   ];
 
+  // Min/Max sweep: only EXP pedals and footswitches take one (Snapshots has a
+  // per-snapshot value instead). The editor documents Min > Max as the way to
+  // reverse a sweep, so the two sliders are independent. EXP 1/2 and the toe
+  // switch write op-37 endpoints that are not hardware-validated yet, so their
+  // sliders wait for Developer tools > EXP controller test; footswitches do
+  // not.
+  const expController =
+    controller === EXP_CONTROLLER_1 ||
+    controller === EXP_CONTROLLER_2 ||
+    controller === EXP_TOE_CONTROLLER;
+  const sweepable =
+    (expController && allowExpRange) ||
+    (controller !== undefined &&
+      controller >= FOOTSWITCH_CONTROLLER_MIN &&
+      controller <= FOOTSWITCH_CONTROLLER_MAX);
+  const showRange =
+    sweepable && !snapshotControlled && onSetRange !== undefined;
+  const minPercent = Math.round(controllerMin * 100);
+  const maxPercent = Math.round(controllerMax * 100);
+  const positionPercent =
+    pedalPosition === null
+      ? null
+      : Math.round(
+          Math.min(1, Math.max(0, controllerMin + (controllerMax - controllerMin) * pedalPosition)) *
+            100,
+        );
+  // Both inputs are uncontrolled (like the value slider below): the percent
+  // spans are the read-out, and React never replays a stale DOM value over a
+  // drag that has already moved the other end.
+  const setMin = (value: string) => {
+    if (onSetRange && controller !== undefined) {
+      onSetRange(controller, Number(value) / 100, controllerMax);
+    }
+  };
+  const setMax = (value: string) => {
+    if (onSetRange && controller !== undefined) {
+      onSetRange(controller, controllerMin, Number(value) / 100);
+    }
+  };
+  const rangeTitle =
+    positionPercent === null
+      ? 'Controller positions (0 % = heel/off, 100 % = toe/on). Min above Max reverses the sweep.'
+      : `${controllerLabel(controller ?? 0)} is at ${positionPercent}% of its sweep. Min above Max reverses it.`;
+
   return (
-    <div className="param-row">
+    <div className={`param-row${showRange ? ' has-range' : ''}`}>
       <div className="param-line">
         <span className="param-name">
-          {onSetController && (
+          {hasController && (
             <button
               type="button"
               className={`param-controller${
@@ -745,6 +860,48 @@ function ParamRow({
         <span>{rangeMin}</span>
         <span>{rangeMax}</span>
       </div>
+      {showRange && (
+        <div className="param-range-ctl" title={rangeTitle}>
+          {/* Plain spans, not a <label>: a label forwards clicks on the track
+              to its input, which would jump the thumb to the click point. */}
+          <span className="param-range-line" key="min">
+            <span className="param-range-label">Min</span>
+            <input
+              id={`param-min-${index}`}
+              className="param-range-slider"
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              aria-label={`${paramLabel(param, index)} minimum (${controllerLabel(controller)})`}
+              onChange={(event) => setMin(event.target.value)}
+            />
+            <span className="param-range-pct">{minPercent}%</span>
+          </span>
+          <span className="param-range-line" key="max">
+            <span className="param-range-label">Max</span>
+            <input
+              id={`param-max-${index}`}
+              className="param-range-slider"
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              aria-label={`${paramLabel(param, index)} maximum (${controllerLabel(controller)})`}
+              onChange={(event) => setMax(event.target.value)}
+            />
+            <span className="param-range-pct">{maxPercent}%</span>
+          </span>
+          {controllerMax < controllerMin && (
+            <span
+              className="param-range-reverse"
+              title="Min is above Max: the sweep is reversed"
+            >
+              reversed
+            </span>
+          )}
+        </div>
+      )}
       {controllerMenu && (
         <PresetMenu
           x={controllerMenu.x}
@@ -756,6 +913,38 @@ function ParamRow({
       )}
     </div>
   );
+}
+
+/**
+ * Live playhead of one controller, from the pedal notifications.
+ *
+ * EXP 1/2 report their own position; the toe switch and footswitches report
+ * an on/off state, shown here as heel (0 %) and toe (100 %) so the range bar
+ * still explains which end is which.
+ */
+function pedalPositionOf(
+  controller: number,
+  positions: (number | null)[] | undefined,
+): number | null {
+  if (!positions) {
+    return null;
+  }
+  if (controller === EXP_CONTROLLER_1) {
+    return positions[0] ?? null;
+  }
+  if (controller === EXP_CONTROLLER_2) {
+    return positions[1] ?? null;
+  }
+  if (controller === EXP_TOE_CONTROLLER) {
+    return positions[2] ?? null;
+  }
+  if (
+    controller >= FOOTSWITCH_CONTROLLER_MIN &&
+    controller <= FOOTSWITCH_CONTROLLER_MAX
+  ) {
+    return positions[2 + (controller - FOOTSWITCH_CONTROLLER_MIN + 1)] ?? null;
+  }
+  return null;
 }
 
 /** Input text for a value, without padding zeros that annoy a number input. */

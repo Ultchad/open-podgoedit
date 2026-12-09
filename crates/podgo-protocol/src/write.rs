@@ -55,8 +55,8 @@
 use podgo_domain::msgpack::{self, Value};
 
 use crate::constants::{
-    CMD_CONTROLLER_REMOVE, CMD_SESSION_OPEN, KEY_ERROR_CODE, KEY_STATUS, MAGIC_STANDARD, READ_DST,
-    READ_SRC, WRITE_DST, WRITE_SRC,
+    CMD_CONTROLLER_REMOVE, CMD_SESSION_OPEN, KEY_ERROR_CODE, KEY_RESULT, KEY_STATUS,
+    MAGIC_STANDARD, READ_DST, READ_SRC, WRITE_DST, WRITE_SRC,
 };
 use crate::error::ProtocolError;
 use crate::frame::{Frame, HEADER_LEN};
@@ -670,11 +670,13 @@ pub fn encode_snapshot_led_color(
 /// [`SNAPSHOT_CONTROLLER_WIRE`] = Snapshots). `assigned` maps to key `29`; the
 /// captured editor only shows the assigning direction (`true`).
 ///
-/// EXP and footswitch assignments also carry `72: 0.0` and `73: 1.0`, the
-/// controller's minimum and maximum. The captured Snapshots frame omits them
-/// (the pedal echoes the same defaults in op 34), so they are sent only for
-/// EXP/FS. This pins the sweep to 0–100 % instead of keeping the previous
-/// controller's endpoints when a parameter is reassigned.
+/// EXP and footswitch assignments also carry `72`/`73`, the controller's
+/// minimum and maximum sweep. The captured Snapshots frame omits them (the
+/// pedal echoes the same defaults in op 34), so they are sent only for
+/// EXP/FS. [`encode_param_controller`] pins them to `0.0`/`1.0` (0–100 %);
+/// [`encode_param_controller_sweep`] writes the requested endpoints, which is
+/// how the editor's Min/Max sliders move. Both are `0..=1` controller
+/// positions; `min > max` reverses the sweep (a documented editor trick).
 ///
 /// # Errors
 ///
@@ -688,6 +690,41 @@ pub fn encode_param_controller(
     seq: u8,
     cursor: u32,
 ) -> Result<Vec<u8>, ProtocolError> {
+    encode_param_controller_sweep(
+        block,
+        param,
+        controller,
+        assigned,
+        0.0,
+        1.0,
+        transaction,
+        seq,
+        cursor,
+    )
+}
+
+/// Build an op-37 frame whose controller sweep is `min`…`max` (`0..=1`).
+///
+/// Keys `72`/`73` are only sent for EXP and footswitch controllers, like
+/// [`encode_param_controller`]. The values are clamped to `0..=1`; a reversed
+/// pair (`min > max`) is kept, because the editor documents it as the way to
+/// make a pedal or footswitch work backwards.
+///
+/// # Errors
+///
+/// Returns a MessagePack error when encoding fails.
+#[allow(clippy::too_many_arguments)]
+pub fn encode_param_controller_sweep(
+    block: u32,
+    param: u32,
+    controller: u64,
+    assigned: bool,
+    min: f64,
+    max: f64,
+    transaction: u64,
+    seq: u8,
+    cursor: u32,
+) -> Result<Vec<u8>, ProtocolError> {
     let mut inner = vec![
         (Value::uint(98), Value::uint(u64::from(block))),
         (Value::uint(29), Value::Bool(assigned)),
@@ -697,8 +734,15 @@ pub fn encode_param_controller(
         (Value::uint(71), Value::uint(u64::from(param))),
     ];
     if controller != SNAPSHOT_CONTROLLER_WIRE {
-        inner.push((Value::uint(72), Value::F64(0.0)));
-        inner.push((Value::uint(73), Value::F64(1.0)));
+        let clamp = |value: f64| {
+            if value.is_nan() {
+                0.0
+            } else {
+                value.clamp(0.0, 1.0)
+            }
+        };
+        inner.push((Value::uint(72), Value::F64(clamp(min))));
+        inner.push((Value::uint(73), Value::F64(clamp(max))));
     }
     encode_snapshot_body(OP_SNAPSHOT_PARAM, inner, transaction, seq, cursor)
 }
@@ -921,6 +965,161 @@ pub fn encode_input_type(
         seq,
         cursor,
     )
+}
+
+/// Operation that sets one Global EQ scalar.
+///
+/// Captured from POD Go Edit 2.50 on 2026-12-08 (`podgo-webui-a11-p0.pcapng`):
+/// body `{102: txn, 100: 25, 101: {118: field, 119: value}}`.
+pub const OP_GLOBAL_EQ_SET: u64 = 25;
+
+/// Operation that reads the whole Global EQ.
+///
+/// Captured in the same session: body `{102: txn, 100: 77, 101: {}}`, answered
+/// with `{102: txn, 103: 0, 104: {63: enable, 55: [13 numbers]}}`.
+pub const OP_GLOBAL_EQ_GET: u64 = 77;
+
+/// Global EQ scalar ids carried by op-25 key `118`.
+///
+/// The readback array (key `55`) is in the same order: index `n` corresponds
+/// to `GLOBAL_EQ_FIELD_LOW_FREQ + n` for the first eleven entries. `201` and
+/// `202` are returned but were never written in the capture, so they have no
+/// named constant.
+pub const GLOBAL_EQ_FIELD_LOW_FREQ: u32 = 190;
+/// Low band Q.
+pub const GLOBAL_EQ_FIELD_LOW_Q: u32 = 191;
+/// Low band gain (dB).
+pub const GLOBAL_EQ_FIELD_LOW_GAIN: u32 = 192;
+/// Mid band frequency (Hz).
+pub const GLOBAL_EQ_FIELD_MID_FREQ: u32 = 193;
+/// Mid band Q.
+pub const GLOBAL_EQ_FIELD_MID_Q: u32 = 194;
+/// Mid band gain (dB).
+pub const GLOBAL_EQ_FIELD_MID_GAIN: u32 = 195;
+/// High band frequency (Hz).
+pub const GLOBAL_EQ_FIELD_HIGH_FREQ: u32 = 196;
+/// High band Q.
+pub const GLOBAL_EQ_FIELD_HIGH_Q: u32 = 197;
+/// High band gain (dB).
+pub const GLOBAL_EQ_FIELD_HIGH_GAIN: u32 = 198;
+/// Low-cut frequency (Hz).
+pub const GLOBAL_EQ_FIELD_LOW_CUT: u32 = 199;
+/// High-cut frequency (Hz).
+pub const GLOBAL_EQ_FIELD_HIGH_CUT: u32 = 200;
+/// Global EQ bypass: `true` = active.
+pub const GLOBAL_EQ_FIELD_ENABLE: u32 = 203;
+/// Highest Global EQ field id observed (the bypass toggle).
+pub const GLOBAL_EQ_FIELD_MAX: u32 = GLOBAL_EQ_FIELD_ENABLE;
+
+/// One Global EQ scalar value, as carried by op-25 key `119`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum GlobalEqValue {
+    /// Frequency in Hz, gain in dB, or Q, encoded as a MessagePack `f32`.
+    Float(f32),
+    /// The bypass toggle, encoded as a MessagePack bool.
+    Bool(bool),
+}
+
+/// The Global EQ state returned by op 77.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GlobalEqReadback {
+    /// Key `63`: `true` when the EQ is active.
+    pub enable: bool,
+    /// Key `55`, in wire order: low freq, low Q, low gain, mid freq, mid Q,
+    /// mid gain, high freq, high Q, high gain, low cut, high cut, then two
+    /// numbers the capture never changed (indices 11 and 12).
+    pub values: Vec<f64>,
+}
+
+impl GlobalEqReadback {
+    /// Value at one wire index, when the pedal returned it.
+    #[must_use]
+    pub fn value(&self, index: usize) -> Option<f64> {
+        self.values.get(index).copied()
+    }
+}
+
+/// Build a Global EQ scalar write (operation 25).
+///
+/// `field` is one of the `GLOBAL_EQ_FIELD_*` ids; `value` is either a float
+/// (frequency, gain, Q) or the bypass bool. The captured editor uses command
+/// byte `0x04` for the first value of a compound edit and `0x0c` for the
+/// second; both are accepted by the pedal, and this encoder always uses the
+/// normal `0x04` because the page sends one value at a time.
+///
+/// # Errors
+///
+/// Returns [`ProtocolError::InvalidFrame`] for a field outside the observed
+/// range or a non-finite float, and a MessagePack error when encoding fails.
+pub fn encode_global_eq_set(
+    field: u32,
+    value: GlobalEqValue,
+    transaction: u64,
+    seq: u8,
+    cursor: u32,
+) -> Result<Vec<u8>, ProtocolError> {
+    if !(GLOBAL_EQ_FIELD_LOW_FREQ..=GLOBAL_EQ_FIELD_MAX).contains(&field) {
+        return Err(ProtocolError::InvalidFrame(
+            "Global EQ field is outside 190..=203",
+        ));
+    }
+    let encoded = match value {
+        GlobalEqValue::Float(number) => {
+            if !number.is_finite() {
+                return Err(ProtocolError::InvalidFrame("Global EQ value is not finite"));
+            }
+            Value::F32(number)
+        }
+        GlobalEqValue::Bool(flag) => Value::Bool(flag),
+    };
+    encode_snapshot_body(
+        OP_GLOBAL_EQ_SET,
+        vec![
+            (Value::uint(118), Value::uint(u64::from(field))),
+            (Value::uint(119), encoded),
+        ],
+        transaction,
+        seq,
+        cursor,
+    )
+}
+
+/// Build a Global EQ read request (operation 77).
+///
+/// # Errors
+///
+/// Returns a MessagePack error when encoding fails.
+pub fn encode_global_eq_get(
+    transaction: u64,
+    seq: u8,
+    cursor: u32,
+) -> Result<Vec<u8>, ProtocolError> {
+    encode_snapshot_body(OP_GLOBAL_EQ_GET, Vec::new(), transaction, seq, cursor)
+}
+
+/// Decode the Global EQ state from an op-77 response.
+///
+/// Returns `None` for a bare acknowledgement or a response without the
+/// `{63, 55}` result body.
+#[must_use]
+pub fn decode_global_eq_readback(response: &[u8]) -> Option<GlobalEqReadback> {
+    let frame = Frame::parse(response).ok()?;
+    let body = crate::open::payload(&frame).ok()?;
+    let (message, _) = msgpack::decode_prefix(body).ok()?;
+    let result = message.get_u64(KEY_RESULT)?;
+    let enable = result.get_u64(63)?.as_bool()?;
+    let values = result
+        .get_u64(55)?
+        .as_array()?
+        .iter()
+        .map(Value::as_f64)
+        .collect::<Option<Vec<_>>>()?;
+    // Eleven values are the bands and cuts; the capture returns two more that
+    // no edit touched. Require the known part so a short frame is rejected.
+    if values.len() < 11 {
+        return None;
+    }
+    Some(GlobalEqReadback { enable, values })
 }
 
 /// Build the MessagePack body of one op-21 chain upload.
@@ -1317,6 +1516,105 @@ mod tests {
             .join(" ")
     }
 
+    fn hex_bytes(text: &str) -> Vec<u8> {
+        text.split_whitespace()
+            .map(|byte| u8::from_str_radix(byte, 16).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn global_eq_set_frames_match_the_captured_editor() {
+        // `podgo-webui-a11-p0.pcapng` (2026-12-08), bypass On then a Low Cut
+        // frequency drag. Both frames come straight from the capture.
+        let enable = encode_global_eq_set(
+            GLOBAL_EQ_FIELD_ENABLE,
+            GlobalEqValue::Bool(true),
+            1094,
+            0x4d,
+            0x447b,
+        )
+        .unwrap();
+        assert_eq!(
+            hex(&enable),
+            "1e 00 00 18 80 10 ed 03 00 4d 00 04 7b 44 00 00 01 00 06 00 \
+             0e 00 00 00 83 66 cd 04 46 64 19 65 82 76 cc cb 77 c3 00 00"
+        );
+
+        let low_cut = encode_global_eq_set(
+            GLOBAL_EQ_FIELD_LOW_CUT,
+            GlobalEqValue::Float(21.995_388),
+            1097,
+            0x5c,
+            0x44ae,
+        )
+        .unwrap();
+        assert_eq!(
+            hex(&low_cut),
+            "22 00 00 18 80 10 ed 03 00 5c 00 04 ae 44 00 00 01 00 06 00 \
+             12 00 00 00 83 66 cd 04 49 64 19 65 82 76 cc c7 77 ca 41 af f6 8e \
+             00 00"
+        );
+    }
+
+    #[test]
+    fn global_eq_get_frame_matches_the_captured_editor() {
+        let frame = encode_global_eq_get(1110, 0x77, 0x458b).unwrap();
+        assert_eq!(
+            hex(&frame),
+            "19 00 00 18 80 10 ed 03 00 77 00 04 8b 45 00 00 01 00 06 00 \
+             09 00 00 00 83 66 cd 04 56 64 4d 65 80 00 00 00"
+        );
+    }
+
+    #[test]
+    fn global_eq_readback_decodes_the_captured_response() {
+        let response = hex_bytes(
+            "5a 00 00 18 ed 03 80 10 00 8a 00 04 2d 0d 00 00 \
+             00 00 06 00 4a 00 00 00 \
+             83 66 cd 04 56 67 00 68 82 3f c3 37 9d \
+             ca 42 dc 00 00 ca 3f 34 fd f4 ca 00 00 00 00 \
+             ca 44 fa 00 00 ca 3f 34 fd f4 ca 00 00 00 00 \
+             ca 45 fa 00 00 ca 3f 34 fd f4 ca 00 00 00 00 \
+             ca 41 9f 33 33 ca 46 9d 08 00 ca 00 00 00 00 00 \
+             7d 00",
+        );
+        let readback = decode_global_eq_readback(&response).expect("readback");
+        assert!(readback.enable);
+        assert_eq!(readback.value(0), Some(110.0));
+        assert!((readback.value(1).unwrap() - 0.707).abs() < 1e-6);
+        assert_eq!(readback.value(9), Some(19.9_f32 as f64));
+        assert_eq!(readback.value(10), Some(20100.0));
+        assert_eq!(readback.values.len(), 13);
+    }
+
+    #[test]
+    fn global_eq_set_rejects_unknown_fields_and_non_finite_values() {
+        assert!(encode_global_eq_set(
+            GLOBAL_EQ_FIELD_LOW_FREQ - 1,
+            GlobalEqValue::Float(1.0),
+            1,
+            5,
+            0,
+        )
+        .is_err());
+        assert!(encode_global_eq_set(
+            GLOBAL_EQ_FIELD_ENABLE + 1,
+            GlobalEqValue::Bool(true),
+            1,
+            5,
+            0,
+        )
+        .is_err());
+        assert!(encode_global_eq_set(
+            GLOBAL_EQ_FIELD_LOW_GAIN,
+            GlobalEqValue::Float(f32::NAN),
+            1,
+            5,
+            0,
+        )
+        .is_err());
+    }
+
     #[test]
     fn set_param_frame_matches_the_golden_vector() {
         let frame = encode_set_param(6, 3, 0.5, 1000, WRITE_FIRST_COMMAND_SEQ, 0x203f).unwrap();
@@ -1556,6 +1854,43 @@ mod tests {
         );
         assert!(snap_inner.get_u64(72).is_none());
         assert!(snap_inner.get_u64(73).is_none());
+    }
+
+    #[test]
+    fn param_controller_sweep_writes_the_requested_min_and_max() {
+        // EXP 1 (wire 1) with a 2.5 → 5.0 sweep (25–50 %), and a reversed pair
+        // that must survive the round trip.
+        for (min, max) in [(0.25_f64, 0.5_f64), (1.0, 0.0), (2.0, -1.0)] {
+            let frame =
+                encode_param_controller_sweep(5, 0, 1, true, min, max, 1008, 0x38, 0x2d3d).unwrap();
+            let parsed = Frame::parse(&frame).unwrap();
+            let (value, _) =
+                msgpack::decode_prefix(crate::open::payload(&parsed).unwrap()).unwrap();
+            let inner = value.get_u64(101).unwrap();
+            let expected_min = min.clamp(0.0, 1.0);
+            let expected_max = max.clamp(0.0, 1.0);
+            assert_eq!(inner.get_u64(72).unwrap().as_f64(), Some(expected_min));
+            assert_eq!(inner.get_u64(73).unwrap().as_f64(), Some(expected_max));
+            assert_eq!(inner.get_u64(74).unwrap().as_u64(), Some(1));
+        }
+        // Snapshots keeps the captured shape: no explicit sweep.
+        let snap = encode_param_controller_sweep(
+            5,
+            0,
+            SNAPSHOT_CONTROLLER_WIRE,
+            true,
+            0.2,
+            0.8,
+            1008,
+            0x38,
+            0x2d3d,
+        )
+        .unwrap();
+        let parsed = Frame::parse(&snap).unwrap();
+        let (value, _) = msgpack::decode_prefix(crate::open::payload(&parsed).unwrap()).unwrap();
+        let inner = value.get_u64(101).unwrap();
+        assert!(inner.get_u64(72).is_none());
+        assert!(inner.get_u64(73).is_none());
     }
 
     #[test]

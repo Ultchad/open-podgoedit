@@ -41,6 +41,111 @@ export const DEFAULT_GLOBAL_EQ: GlobalEqSettings = {
   highCut: 20100,
 };
 
+/** Numeric Global EQ keys (everything except the bypass flag). */
+export type GlobalEqNumberKey = {
+  [K in keyof GlobalEqSettings]: GlobalEqSettings[K] extends number ? K : never;
+}[keyof GlobalEqSettings];
+
+/**
+ * Op-25 field ids for each numeric Global EQ value.
+ *
+ * Captured from POD Go Edit 2.50 on 2026-12-08: the editor writes
+ * `{118: field, 119: value}` and reads the same values back in op-77 key
+ * `55`, in this order. `201`/`202` are returned by the pedal but were never
+ * edited, so they stay unnamed.
+ */
+export const GLOBAL_EQ_FIELDS: readonly {
+  key: GlobalEqNumberKey;
+  field: number;
+}[] = [
+  { key: 'lowFreq', field: 190 },
+  { key: 'lowQ', field: 191 },
+  { key: 'lowGain', field: 192 },
+  { key: 'midFreq', field: 193 },
+  { key: 'midQ', field: 194 },
+  { key: 'midGain', field: 195 },
+  { key: 'highFreq', field: 196 },
+  { key: 'highQ', field: 197 },
+  { key: 'highGain', field: 198 },
+  { key: 'lowCut', field: 199 },
+  { key: 'highCut', field: 200 },
+];
+
+/** Op-25 field id of the Global EQ bypass flag (MessagePack bool). */
+export const GLOBAL_EQ_ENABLE_FIELD = 203;
+
+/**
+ * Convert the op-77 readback to the dialog shape.
+ *
+ * `values` is key `55` in wire order (low freq, low Q, low gain, mid freq, mid
+ * Q, mid gain, high freq, high Q, high gain, low cut, high cut, …).
+ */
+export function globalEqFromReadback(
+  enable: boolean,
+  values: readonly number[],
+): GlobalEqSettings {
+  // The pedal returns `f32`, so `0.707` comes back as `0.707000017…`. Round to
+  // six significant digits: enough for every UI step, and short enough to show
+  // in the number inputs.
+  const round = (value: number): number => Number(value.toPrecision(6));
+  return {
+    enable,
+    lowFreq: round(values[0]),
+    lowQ: round(values[1]),
+    lowGain: round(values[2]),
+    midFreq: round(values[3]),
+    midQ: round(values[4]),
+    midGain: round(values[5]),
+    highFreq: round(values[6]),
+    highQ: round(values[7]),
+    highGain: round(values[8]),
+    lowCut: round(values[9]),
+    highCut: round(values[10]),
+  };
+}
+
+/** One op-25 write, ready for the USB layer. */
+export interface GlobalEqWrite {
+  field: number;
+  value: number;
+  /** True for the bypass flag, which travels as a MessagePack bool. */
+  boolean?: boolean;
+}
+
+/**
+ * Diff two Global EQ states into op-25 writes.
+ *
+ * Only changed values are sent, so opening the dialog with a backup or with
+ * defaults can never overwrite the pedal's untouched bands. The float
+ * comparison tolerates the `f32` rounding of a readback (`0.707` vs
+ * `0.707000017…`).
+ */
+export function globalEqWrites(
+  before: GlobalEqSettings,
+  after: GlobalEqSettings,
+): GlobalEqWrite[] {
+  const writes: GlobalEqWrite[] = [];
+  if (before.enable !== after.enable) {
+    writes.push({
+      field: GLOBAL_EQ_ENABLE_FIELD,
+      value: after.enable ? 1 : 0,
+      boolean: true,
+    });
+  }
+  for (const { key, field } of GLOBAL_EQ_FIELDS) {
+    const previous = before[key];
+    const next = after[key];
+    if (!Number.isFinite(next)) {
+      continue;
+    }
+    const tolerance = Math.max(1e-6, Math.abs(previous) * 1e-6);
+    if (Math.abs(previous - next) > tolerance) {
+      writes.push({ field, value: next });
+    }
+  }
+  return writes;
+}
+
 export interface GlobalSettings {
   eq: GlobalEqSettings;
   /** `System.PodGoExp2FSAssign`: the EXP 2 jack acts as FS7/8 switches. */

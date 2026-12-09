@@ -30,8 +30,7 @@ import {
   usbLinkSupported,
   type PodgoConnection,
 } from './usb';
-import { readActivePreset, readPresetSlot } from './usb/preset';
-import { PedalEvents } from './usb/events';
+import { readActivePreset, readPresetSlot } from './usb/preset';import { PedalEvents } from './usb/events';
 import { readSetlist, type SetlistKind } from './usb/setlist';
 import { createFullBackup, createSelectedBackup } from './usb/backup';
 import type { BackupTarget } from './usb/backup';
@@ -46,11 +45,14 @@ import {
   removeEffect,
   renameSnapshot as renameSnapshotOnPedal,
   savePreset,
+  readGlobalEq,
   setSnapshotLedColor as setSnapshotLedColorOnPedal,
   writeBypass,
   writeBypassAssign,
   writeBypassRemove,
   writeChain,
+  writeControllerRange,
+  writeGlobalEqField,
   writeInputType,
   writeModel,
   writeParam,
@@ -88,6 +90,13 @@ import PresetMenu, {
   type PresetMenuEntry,
 } from './components/PresetMenu';
 import { validatePresetName, validateSnapshotName } from './presetName';
+import {
+  globalEqFromReadback,
+  globalEqWrites,
+  readGlobalSettings,
+  type GlobalEqSettings,
+  type GlobalEqWrite,
+} from './globalSettings';
 import { useInstallPrompt } from './useInstallPrompt';
 import {
   applyBackupEdits,
@@ -108,6 +117,7 @@ import {
   setImportedIoParam,
   setImportedSnapshot,
   setImportedControllerAssignment,
+  setImportedControllerRange,
   setImportedFootswitchAssignment,
   setImportedSnapshotAssignment,
   setImportedSnapshotLedColor,
@@ -116,6 +126,9 @@ import {
   removeImportedBlock,
   SNAPSHOT_CONTROLLER_WIRE,
   isSnapshotController,
+  EXP_CONTROLLER_1,
+  EXP_CONTROLLER_2,
+  EXP_TOE_CONTROLLER,
   controllerLabel,
   footswitchSwitchLabel,
   structureToEditPreset,
@@ -481,6 +494,21 @@ export default function App() {
     }
   });
   /**
+   * Permit the Min/Max sweep on EXP controllers (EXP 1/2 and EXP Toe). Their
+   * op-37 sweep writes are capture-backed but not hardware-validated, so they
+   * stay off until Developer tools > EXP controller test is ticked;
+   * footswitches are unaffected.
+   */
+  const [featureExpController, setFeatureExpController] = useState<boolean>(
+    () => {
+      try {
+        return localStorage.getItem('podgo.feature.exp-controller') === '1';
+      } catch {
+        return false;
+      }
+    },
+  );
+  /**
    * User slot the pedal had active when it was last read.
    *
    * Re-opening that slot means "show the active preset again", not "read some
@@ -579,6 +607,11 @@ export default function App() {
   const [importedBackup, setImportedBackup] = useState<EditBackup | null>(null);
   /** Global EQ / device settings window, from the imported backup's `GLOB`. */
   const [globalOpen, setGlobalOpen] = useState(false);
+  /** Global EQ read from the connected pedal (op 77), or null when offline. */
+  const [globalLiveEq, setGlobalLiveEq] = useState<GlobalEqSettings | null>(
+    null,
+  );
+  const [globalLiveBusy, setGlobalLiveBusy] = useState(false);
   /** User slot the imported backup's preset was opened into. */
   const [backupExportKey, setBackupExportKey] = useState<string | null>(null);
   const [backupExportBusy, setBackupExportBusy] = useState(false);
@@ -4284,6 +4317,12 @@ export default function App() {
       });
       setDirty(true);
       setSaveNotice(null);
+      // A sweep still waiting for this parameter would be re-sent after the
+      // remove, which re-assigns the controller on the pedal. Drop it; a new
+      // assignment starts from the full sweep anyway.
+      liveQueueRef.current.delete(
+        `controller-range:${block + 1}:${paramIndex}`,
+      );
       // Keep assign and remove as separate queue entries: coalescing them by
       // block/param would drop the assign when both are queued before the
       // first one drains (the pedal then sees only the remove).
@@ -4345,6 +4384,149 @@ export default function App() {
         ? `Draft: ${param.n} no longer has a controller.`
         : `Draft: ${param.n} → ${controllerLabel(controller)} (offline; FS numbers unverified).`,
       'the controller assignment',
+    );
+  }
+
+  /**
+   * Move the Min/Max sweep of an existing EXP or footswitch assignment.
+   *
+   * The manual (pp. 32–33) makes these controller *positions* (0–100 %), not
+   * parameter units: Min is where the parameter lands with the pedal at heel
+   * or the switch off, Max at toe or on. `min > max` reverses the sweep, which
+   * the editor documents as a feature, so nothing is sorted here.
+   *
+   * Offline this edits the draft's `@min`/`@max` (exported as `.pgp`). On a
+   * connected pedal it re-sends op 37 with keys `72`/`73`: the frame shape is
+   * captured, the endpoints are not, so the write is ITM and flagged in the
+   * log. The value is clamped to `0`…`1` either way.
+   */
+  function setParamRange(
+    block: number,
+    paramIndex: number,
+    controller: number,
+    min: number,
+    max: number,
+  ): void {
+    if (!structure) {
+      return;
+    }
+    const entry = structure.chain.find((item) => item.slot === block + 1);
+    const model =
+      entry && (entry.kind === 'block' || entry.kind === 'looper')
+        ? modelById(entry.modelId)
+        : null;
+    const param = paramAt(model, paramIndex);
+    const existing = structure.controllers.find(
+      (item) => item.block === block && item.paramIndex === paramIndex,
+    );
+    if (!entry || !param || !('params' in entry) || !existing) {
+      return;
+    }
+    // The row acted on a controller that is no longer the assignment (the
+    // preset changed under it): drop the write rather than move a sweep that
+    // belongs to another source.
+    if (existing.controller !== controller) {
+      return;
+    }
+    // Snapshots has no sweep: each snapshot stores its own value.
+    if (isSnapshotController(existing.controller)) {
+      return;
+    }
+    // EXP 1/2 (and the toe switch) write op 37 endpoints that no hardware test
+    // has confirmed yet; they need Developer tools > EXP controller test. The
+    // inspector hides their sliders too, so this is a guard, not the UI.
+    if (
+      (existing.controller === EXP_CONTROLLER_1 ||
+        existing.controller === EXP_CONTROLLER_2 ||
+        existing.controller === EXP_TOE_CONTROLLER) &&
+      !featureExpController
+    ) {
+      return;
+    }
+    const clamp = (value: number) =>
+      Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
+    const nextMin = clamp(min);
+    const nextMax = clamp(max);
+    if (nextMin === existing.min && nextMax === existing.max) {
+      return;
+    }
+
+    const connection = connectionRef.current;
+    if (!workingDoc && connected && activePresetLoaded && connection) {
+      pushHistory('the controller range');
+      setStructure((currentStructure) => {
+        if (!currentStructure) {
+          return currentStructure;
+        }
+        const controllers = currentStructure.controllers.map((item) =>
+          item.block === block && item.paramIndex === paramIndex
+            ? { ...item, min: nextMin, max: nextMax }
+            : item,
+        );
+        return { ...currentStructure, controllers };
+      });
+      setDirty(true);
+      setSaveNotice(null);
+      // Coalesce per parameter so a slider drag sends one write, not one per
+      // input event; the latest request wins.
+      queueLiveWrite(
+        `controller-range:${block + 1}:${paramIndex}`,
+        `${param.n} sweep ${Math.round(nextMin * 100)}–${Math.round(
+          nextMax * 100,
+        )}%`,
+        () => {
+          // The queue may have been waiting while the controller assignment
+          // changed (the pedal write before this one takes a second): a sweep
+          // sent after a removal would silently re-assign the controller.
+          const live = structureRef.current?.controllers.find(
+            (item) => item.block === block && item.paramIndex === paramIndex,
+          );
+          if (!live || live.controller !== existing.controller) {
+            return Promise.resolve(null);
+          }
+          appendLog(
+            `Live: ${param.n} on block ${block + 1} reaches ${Math.round(
+              nextMin * 100,
+            )}–${Math.round(nextMax * 100)}% with ${controllerLabel(
+              existing.controller,
+            )} (operation 37, endpoints not yet capture-confirmed); press Save to store it.`,
+          );
+          return writeControllerRange(
+            connection,
+            {
+              block: block + 1,
+              param: paramIndex,
+              controller: existing.controller,
+              min: nextMin,
+              max: nextMax,
+            },
+            reportProgress,
+          );
+        },
+      );
+      return;
+    }
+
+    if (!workingDoc) {
+      setSaveNotice({
+        kind: 'info',
+        text: 'Min/Max needs the active preset loaded on the pedal, or an offline copy.',
+      });
+      return;
+    }
+
+    commitSnapshotDraft(
+      (doc) => {
+        setImportedControllerRange(doc, block, param.n, nextMin, nextMax);
+      },
+      nextMax < nextMin
+        ? `Draft: ${param.n} sweep reversed (${Math.round(
+            nextMin * 100,
+          )}–${Math.round(nextMax * 100)}%).`
+        : `Draft: ${param.n} sweep ${Math.round(nextMin * 100)}–${Math.round(
+            nextMax * 100,
+          )}%.`,
+      'the controller range',
     );
   }
 
@@ -4740,22 +4922,106 @@ export default function App() {
   }
 
   /**
+   * Open the Global window and, when a pedal is connected, read its Global EQ.
+   *
+   * The read uses op 77 on the write channel (captured 2026-12-08). Values
+   * from the pedal override the imported backup's `EQ` so the dialog starts
+   * from the device state; a failed read keeps the backup/default values and
+   * leaves live writes disabled.
+   */
+  async function openGlobalSettings(): Promise<void> {
+    setGlobalOpen(true);
+    setGlobalLiveEq(null);
+    const connection = connectionRef.current;
+    if (!connected || !connection) {
+      return;
+    }
+    setGlobalLiveBusy(true);
+    setUsbBusy('Reading the Global EQ…');
+    // The live poll shares the transport lock; pause it so the read does not
+    // wait for a poll burst before every reply.
+    pauseLiveSync();
+    try {
+      await flushLiveWrites();
+      const readback = await readGlobalEq(connection, (message) =>
+        setUsbBusy(message),
+      );
+      const eq = globalEqFromReadback(readback.enable, readback.values);
+      setGlobalLiveEq(eq);
+      appendLog(
+        `Global EQ read from the pedal: ${
+          eq.enable ? 'active' : 'bypassed'
+        }, low ${eq.lowFreq} Hz, mid ${eq.midFreq} Hz, high ${eq.highFreq} Hz.`,
+      );
+    } catch (error) {
+      const message = errorMessage(error);
+      appendLog(`WARNING Global EQ read failed: ${message}`);
+      setSaveNotice({ kind: 'error', text: `Global EQ read failed: ${message}` });
+    } finally {
+      resumeLiveSync();
+      setGlobalLiveBusy(false);
+      setUsbBusy(null);
+    }
+  }
+
+  /** Send the changed Global EQ values one by one (operation 25). */
+  async function sendGlobalEqWrites(
+    connection: PodgoConnection,
+    writes: readonly GlobalEqWrite[],
+  ): Promise<void> {
+    setWriting(true);
+    pauseLiveSync();
+    try {
+      await flushLiveWrites();
+      for (const write of writes) {
+        await writeGlobalEqField(connection, write, (message) =>
+          setUsbBusy(message),
+        );
+      }
+      appendLog(
+        `Global EQ: ${writes.length} changed value(s) sent to the pedal ` +
+          '(operation 25; capture-backed, not yet hardware-validated).',
+      );
+    } catch (error) {
+      const message = errorMessage(error);
+      setSaveNotice({ kind: 'error', text: `Global EQ write failed: ${message}` });
+      appendLog(`ERROR Global EQ: ${message}`);
+    } finally {
+      resumeLiveSync();
+      setWriting(false);
+      setUsbBusy(null);
+    }
+  }
+
+  /**
    * Keep the Global settings draft on the imported backup, so the next
-   * Backup (.pgb) export writes it into `GLOB`.
+   * Backup (.pgb) export writes it into `GLOB`, and send the changed EQ
+   * values to a connected pedal.
    */
   function applyGlobalSettings(globals: Record<string, unknown>): void {
     setGlobalOpen(false);
-    if (!importedBackup) {
+    const nextEq = readGlobalSettings(globals).eq;
+    const previousEq = globalLiveEq;
+    if (importedBackup) {
+      setImportedBackup(applyBackupGlobals(importedBackup, globals));
+      appendLog('Global settings: updated the imported backup copy (GLOB).');
+      setSaveNotice({
+        kind: 'info',
+        text:
+          'Global settings updated in this tab. Export Backup (.pgb) from ' +
+          'Import/Export to write them into the file.',
+      });
+    }
+    const connection = connectionRef.current;
+    if (!connected || !connection || !previousEq) {
       return;
     }
-    setImportedBackup(applyBackupGlobals(importedBackup, globals));
-    appendLog('Global settings: updated the imported backup copy (GLOB).');
-    setSaveNotice({
-      kind: 'info',
-      text:
-        'Global settings updated in this tab. Export Backup (.pgb) from ' +
-        'Import/Export to write them into the file.',
-    });
+    const writes = globalEqWrites(previousEq, nextEq);
+    if (writes.length === 0) {
+      return;
+    }
+    setGlobalLiveEq(nextEq);
+    void sendGlobalEqWrites(connection, writes);
   }
 
   /**
@@ -6998,12 +7264,14 @@ export default function App() {
             id="global-settings"
             type="button"
             className="toolbar-button"
-            disabled={!importedBackup?.globals}
-            onClick={() => setGlobalOpen(true)}
+            disabled={!importedBackup?.globals && !connected}
+            onClick={() => void openGlobalSettings()}
             title={
-              importedBackup?.globals
-                ? "Edit the imported backup's Global EQ and EXP 2/FS7-8 setting (offline)"
-                : 'Import a .pgb backup to edit its global settings; the pedal is not written'
+              connected
+                ? 'Read the pedal Global EQ (op 77) and send changed values (op 25)'
+                : importedBackup?.globals
+                  ? "Edit the imported backup's Global EQ and EXP 2/FS7-8 setting (offline)"
+                  : 'Connect a pedal or import a .pgb backup to edit global settings'
             }
           >
             Global
@@ -7140,6 +7408,7 @@ export default function App() {
               }
               onMoveBlock={workingDoc || connected ? moveBlock : undefined}
               canMoveLive={featureMove && connected && activePresetLoaded}
+              allowExpRange={featureExpController}
               onSetInputType={
                 connected && activePresetLoaded && !workingDoc
                   ? (index) => {
@@ -7170,6 +7439,11 @@ export default function App() {
               onSetParamController={
                 workingDoc || (connected && activePresetLoaded)
                   ? setParamController
+                  : undefined
+              }
+              onSetParamRange={
+                workingDoc || (connected && activePresetLoaded)
+                  ? setParamRange
                   : undefined
               }
               onSetBypassSwitch={
@@ -7407,6 +7681,39 @@ export default function App() {
               </span>
             </span>
           </label>
+          <label className="feature-toggle">
+            <input
+              id="feature-exp-controller"
+              type="checkbox"
+              checked={featureExpController}
+              onChange={() => {
+                const next = !featureExpController;
+                setFeatureExpController(next);
+                try {
+                  localStorage.setItem(
+                    'podgo.feature.exp-controller',
+                    next ? '1' : '0',
+                  );
+                } catch {
+                  /* ignore storage failures */
+                }
+                appendLog(
+                  next
+                    ? 'Feature in Deployment: EXP controller test ENABLED. Min/Max is editable for EXP 1/2 and EXP Toe (op-37 endpoints are not yet hardware-validated).'
+                    : 'Feature in Deployment: EXP controller test disabled. Min/Max stays on footswitches only.',
+                );
+              }}
+            />
+            <span>
+              <span className="feature-toggle-name">EXP controller test</span>
+              <span className="feature-toggle-desc">
+                Show the Min/Max sweep for EXP 1/2 and EXP Toe (operation 37
+                keys <code>72</code>/<code>73</code>). Off by default because
+                those endpoints are not yet capture-confirmed; footswitches
+                always show it.
+              </span>
+            </span>
+          </label>
         </section>
 
         <details className="offline-tools">
@@ -7535,6 +7842,8 @@ export default function App() {
       <GlobalSettingsDialog
         open={globalOpen}
         globals={importedBackup?.globals ?? null}
+        liveEq={globalLiveEq}
+        liveBusy={globalLiveBusy}
         onClose={() => setGlobalOpen(false)}
         onApply={applyGlobalSettings}
       />

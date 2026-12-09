@@ -81,7 +81,7 @@ above 49 was observed.
 | `8` | preset loaded | `{107: setlist, 108: slot}` | first event of every preset change |
 | `20` | response mirror | `{102: id, 103: 0, 104: null}` | after editor requests; ids 1009, 1024, 1025 |
 | `21` | chain changed | `null` | end of an editor edit burst |
-| `22` | scalar field | `{118: field, 119: value}` | field 16 = tempo BPM, 28 = slot, 124 = 1/2 state |
+| `22` | scalar field | `{118: field, 119: value}` | field 16 = tempo BPM, 28 = slot, 124 = 1/2 state, 190–203 = Global EQ (see writes.md §2.10) |
 | `30` | set parameter | `{98: block, 119: value, 26, 28, 29}` | knob turns; one frame per step |
 | `31` | footswitch assign | `{98: block, 70: group, 79}` | editor bypass assign; group is 0-based |
 | `33` | footswitch unassign | `{98: block, 70: group}` | editor unassign or moving a block off its old switch |

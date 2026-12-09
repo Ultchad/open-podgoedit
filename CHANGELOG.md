@@ -6,6 +6,35 @@ semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+- **Global EQ reads and writes the pedal.** Opening **Global** with a pedal
+  connected now reads the whole 5-band EQ from the device (operation 77) and
+  seeds the dialog from it instead of from a backup. **Apply** diffs the draft
+  and sends only the values you changed, one operation-25 command each, so the
+  pedal's untouched bands are never overwritten. Live writes require a
+  successful read; offline, the dialog keeps editing the imported `.pgb`
+  exactly as before. Both frames are reproduced byte for byte from a
+  2026-12-08 POD Go Edit capture and are **not hardware-validated** from this
+  build yet. See [Global settings](docs/user/global-settings.md).
+- **EXP Min/Max sliders sit behind a Developer tools toggle.** Assigning
+  EXP 1/2 or EXP Toe still works, but their **Min**/**Max** sliders stay
+  hidden until **Developer tools → EXP controller test** is ticked (remembered
+  in the browser), and the editor refuses to write an EXP sweep while it is
+  off. Footswitches always show the sliders. New assignments start at
+  **Min 0 %** and **Max 100 %**. The gate exists because the live op-37 sweep
+  endpoints are not hardware-validated yet.
+- **Min/Max sweep for controller assignments.** A parameter that follows
+  EXP 1/2, FS 1–8 or EXP Toe now shows compact **Min** and **Max** sliders
+  under its controller menu (*POD Go Edit 2.50* pilot's guide, pp. 32–33).
+  The values are controller positions in percent, not parameter units, and
+  setting **Min above Max reverses the sweep** as the official editor allows.
+  Offline they are stored as `@min`/`@max` and exported in the `.pgp`; live
+  they re-send op 37 with keys `72`/`73` (capture-backed shape, endpoints not
+  yet hardware-validated). A sweep still queued when the controller changes is
+  dropped, so removing an assignment can no longer be undone by a late sweep
+  write that re-assigns the controller on the pedal. Snapshots has no sweep, so
+  the sliders only appear for the pedals and footswitches. The sliders stack
+  one per line and get 44 px touch lanes on phones. See
+  [Preset management](docs/user/preset-management.md#3-editing-offline).
 - **Connect state is the button outline.** The red/green dot next to
   **Connect** is gone; the button itself is outlined red until a pedal answers
   and green while connected.
