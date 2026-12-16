@@ -691,3 +691,32 @@ output is invented; unavailable tools are recorded as limitations.
   FS7/FS8/EXP Toe controller numbers.
 - **Next:** capture the official editor assigning a **parameter** to FS7, FS8
   and EXP Toe (op 37 / op 34) as A.10.
+
+## 2026-12-08 — capture A.11: Global EQ read and write
+
+- **Tool:** `tools/podgo-capture.py` (`summary`, `events`) plus a small
+  write-frame decoder (command byte at payload offset 11, MessagePack body at
+  offset 24).
+- **Input:** `reverse/captures/podgo-webui-a11-p0.pcapng` (official POD Go
+  Edit, fw 2.50, 64 s) and the two `.pgb` backups taken around it
+  (`POD Go Wireless Backup 2026-12-08.pgb`, `…_after.pgb`).
+- **Action:** Global EQ bypass On, Off, On, then two edits per band: low cut
+  frequency; low, mid and high frequency + gain; high cut frequency.
+- **Result:** 43 op-25 writes `{118: field, 119: value}` and 6 op-77 reads
+  `{101: {}}` answered by `{103: 0, 104: {63: enable, 55: [13 numbers]}}`.
+  Field ids: `190` low freq, `191` low Q, `192` low gain, `193` mid freq, `194`
+  mid Q, `195` mid gain, `196` high freq, `197` high Q, `198` high gain, `199`
+  low cut, `200` high cut, `203` bypass. The readback array follows the same
+  order for the first eleven entries; indices 11–12 (`201`, `202`) are returned
+  but never written. The first value of a compound edit uses command byte
+  `0x04`, the second `0x0c`; both are accepted.
+- **Missing:** all six reads return the flat defaults, and both backups carry
+  the same flat `GLOB.EQ`, so the capture never shows a stored non-flat EQ and
+  never writes Q.
+- **Interpretation:** the Global EQ is not part of the preset body; it is
+  read and written scalar by scalar on the write channel, and the official
+  editor did not persist the session's edits in the backup.
+- **Confidence:** `C` for the frame shapes, field ids and readback order;
+  `U` for this build's op-25/op-77 behaviour on hardware.
+- **Next:** hardware pass from this build (test B.10), and a capture that
+  writes Q and a non-flat EQ.
