@@ -4,7 +4,7 @@
 // user saves. Toolbar actions stay deliberately small: save and export live
 // here, everything else is in the header or the right-click menu.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   categoryColor,
   modelById,
@@ -17,7 +17,12 @@ import {
   snapshotLedColor,
   snapshotLedSwatchClass,
 } from '../snapshot';
-import type { CatalogModel, PresetStructure, Selection } from '../types';
+import type {
+  CatalogModel,
+  ControllerAssignment,
+  PresetStructure,
+  Selection,
+} from '../types';
 import BlockInspector from './BlockInspector';
 import PresetMenu, { type PresetMenuEntry } from './PresetMenu';
 import SignalChain from './SignalChain';
@@ -62,6 +67,11 @@ interface Props {
   onMoveBlock?: (from: number, to: number) => void;
   /** When set, the live chain-reorder (op 21, Feature in Deployment) is armed. */
   canMoveLive?: boolean;
+  /**
+   * Show the Min/Max sweep for EXP controllers (Feature in Deployment). Off
+   * by default: the op-37 endpoints are not hardware-validated yet.
+   */
+  allowExpRange?: boolean;
   /** Select one snapshot in an offline draft. */
   onSelectSnapshot?: (index: number) => void;
   /** Rename one snapshot; absent for read-only presets. */
@@ -73,6 +83,17 @@ interface Props {
     block: number,
     paramIndex: number,
     controller: number | null,
+  ) => void;
+  /**
+   * Move an existing controller assignment's Min/Max sweep. The values are
+   * controller positions (`0`…`1`); `min > max` reverses the sweep.
+   */
+  onSetParamRange?: (
+    block: number,
+    paramIndex: number,
+    controller: number,
+    min: number,
+    max: number,
   ) => void;
   /** Assign or remove the selected block's bypass footswitch (offline draft). */
   onSetBypassSwitch?: (block: number, group: number | null) => void;
@@ -100,6 +121,8 @@ interface Props {
   saveTitle: string;
   canRename: boolean;
   onRename: () => void;
+  /** Import files dropped onto the preset view (validated by the page). */
+  onImportPgpFiles?: (files: File[]) => void | Promise<void>;
 }
 
 const SETLISTS = ['Factory', 'User'] as const;
@@ -125,10 +148,12 @@ export default function PresetView({
   onEditCopy,
   onMoveBlock,
   canMoveLive,
+  allowExpRange = false,
   onSelectSnapshot,
   onRenameSnapshot,
   onSetSnapshotLedColor,
   onSetParamController,
+  onSetParamRange,
   onSetBypassSwitch,
   onSetInputType,
   onSetBlockEnabled,
@@ -143,6 +168,7 @@ export default function PresetView({
   saveTitle,
   // canRename,
   // onRename,
+  onImportPgpFiles,
 }: Props) {
   const processing = processingChain(structure.chain);
   const [selected, setSelected] = useState<Selection>(() =>
@@ -161,6 +187,13 @@ export default function PresetView({
     index: number;
   } | null>(null);
   const [longPressTimer, setLongPressTimer] = useState<number | null>(null);
+  const [dropState, setDropState] = useState<'idle' | 'over' | 'importing'>(
+    'idle',
+  );
+  const dragDepth = useRef(0);
+
+  const carriesFiles = (event: React.DragEvent): boolean =>
+    Array.from(event.dataTransfer?.types ?? []).includes('Files');
 
   // Reset on a new preset, not on an edit: a parameter write replaces the
   // structure object, and resetting there would jump back to the first slot.
@@ -267,12 +300,12 @@ export default function PresetView({
   // the selected block. The inspector uses both to draw the camera toggle and
   // the bypass button.
   const blockIndex = selectedIndex(selected);
-  const snapshotAssignments = new Map<number, number>();
+  const controllers = new Map<number, ControllerAssignment>();
   const snapshotValues = new Set<number>();
   if (blockIndex !== null) {
     for (const controller of structure.controllers) {
       if (controller.block === blockIndex) {
-        snapshotAssignments.set(controller.paramIndex, controller.controller);
+        controllers.set(controller.paramIndex, controller);
       }
     }
     for (const value of activeSnapshot?.controllers ?? []) {
@@ -412,7 +445,66 @@ export default function PresetView({
     : [];
 
   return (
-    <div className="preset-view">
+    <div
+      className={`preset-view${dropState === 'over' ? ' is-drop-target' : ''}`}
+      onDragEnter={(event) => {
+        if (!onImportPgpFiles || !carriesFiles(event)) {
+          return;
+        }
+        event.preventDefault();
+        dragDepth.current += 1;
+        setDropState((current) =>
+          current === 'importing' ? current : 'over',
+        );
+      }}
+      onDragOver={(event) => {
+        if (!onImportPgpFiles || !carriesFiles(event)) {
+          return;
+        }
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+        setDropState((current) =>
+          current === 'importing' ? current : 'over',
+        );
+      }}
+      onDragLeave={(event) => {
+        if (!onImportPgpFiles || !carriesFiles(event)) {
+          return;
+        }
+        dragDepth.current = Math.max(0, dragDepth.current - 1);
+        if (dragDepth.current === 0) {
+          setDropState((current) =>
+            current === 'importing' ? current : 'idle',
+          );
+        }
+      }}
+      onDrop={(event) => {
+        if (!onImportPgpFiles || !carriesFiles(event)) {
+          return;
+        }
+        event.preventDefault();
+        dragDepth.current = 0;
+        const files = Array.from(event.dataTransfer.files ?? []);
+        if (files.length === 0) {
+          setDropState('idle');
+          return;
+        }
+        setDropState('importing');
+        void Promise.resolve(onImportPgpFiles(files)).finally(() =>
+          setDropState('idle'),
+        );
+      }}
+    >
+      {dropState !== 'idle' && (
+        <div className="preset-drop-overlay" role="status" aria-live="polite">
+          <strong>
+            {dropState === 'importing'
+              ? 'Importing .pgp preset…'
+              : 'Drop .pgp preset to replace the open preset'}
+          </strong>
+          <span>You will be asked to confirm before the slot is replaced.</span>
+        </div>
+      )}
       <div className="editor-toolbar">
         <div className="preset-title">
           <span className="preset-slot">{slot !== null ? slotLabel(slot) : '——'}</span>
@@ -710,7 +802,7 @@ export default function PresetView({
         }
         usedModelCategories={usedModelCategories}
         snapshotIndex={snapshotIndex}
-        snapshotAssignments={snapshotAssignments}
+        controllers={controllers}
         snapshotValues={snapshotValues}
         footswitchGroup={footswitchGroup}
         onSetBypassSwitch={
@@ -724,7 +816,14 @@ export default function PresetView({
                 onSetParamController(blockIndex, paramIndex, controller)
             : undefined
         }
+        onSetParamRange={
+          onSetParamRange && blockIndex !== null
+            ? (paramIndex, controller, min, max) =>
+                onSetParamRange(blockIndex, paramIndex, controller, min, max)
+            : undefined
+        }
         canAssignController={canAssignController}
+        allowExpRange={allowExpRange}
         onSetInputType={onSetInputType}
         onSetBlockEnabled={
           onSetBlockEnabled && blockIndex !== null

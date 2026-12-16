@@ -1332,6 +1332,38 @@ export function setImportedControllerAssignment(
 }
 
 /**
+ * Set the Min/Max sweep of an existing controller assignment.
+ *
+ * The manual ("min and max", pp. 32–33) calls these the positions the assigned
+ * parameter reaches with the pedal at heel and toe, or with a footswitch off
+ * and on; `@min > @max` reverses the sweep. The values are the controller
+ * position (`0`…`1`, the same unit as op-37 keys `72`/`73`), never the
+ * parameter's own units. Entries are clamped to `0`…`1`, a `@min` above
+ * `@max` is stored as given so the reverse trick survives, and every other
+ * key of the entry is preserved. Returns `false` when the parameter has no
+ * controller to configure.
+ */
+export function setImportedControllerRange(
+  preset: EditPreset,
+  block: number,
+  paramName: string,
+  min: number,
+  max: number,
+): boolean {
+  const entry = asObject(
+    asObject(asObject(preset.tone.controller)?.dsp0)?.[`block${block}`],
+  )?.[paramName];
+  const spec = asObject(entry);
+  if (!spec) {
+    return false;
+  }
+  const clamp = (value: number) => Math.min(1, Math.max(0, value));
+  spec['@min'] = clamp(Number.isFinite(min) ? min : 0);
+  spec['@max'] = clamp(Number.isFinite(max) ? max : 1);
+  return true;
+}
+
+/**
  * Assign a block's bypass to a footswitch, or remove the assignment.
  *
  * Offline `.pgp` authoring only: this writes the `tone.footswitch` bypass map

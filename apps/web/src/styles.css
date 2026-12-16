@@ -572,6 +572,60 @@ button:disabled:hover {
   font-size: 0.7rem;
 }
 
+.preset-search {
+  position: relative;
+  padding: 0 0.65rem 0.5rem;
+}
+
+.preset-search input {
+  width: 100%;
+  min-height: 1.9rem;
+  padding: 0.25rem 1.9rem 0.25rem 0.55rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: #fff;
+  font: inherit;
+  font-size: 0.76rem;
+}
+
+.preset-search input::placeholder {
+  color: var(--text-dim);
+}
+
+.preset-search input:focus {
+  border-color: var(--amber);
+  outline: none;
+}
+
+.preset-search input:disabled {
+  opacity: 0.5;
+}
+
+.preset-search-clear {
+  position: absolute;
+  top: 50%;
+  right: 0.72rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.55rem;
+  min-height: 1.55rem;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 1rem;
+  line-height: 1;
+  transform: translateY(-50%);
+}
+
+.preset-search-clear:hover {
+  background: var(--surface-3);
+  color: #fff;
+}
+
 .preset-list {
   flex: 1;
   overflow: auto;
@@ -690,12 +744,44 @@ button:disabled:hover {
 }
 
 .preset-view {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
   padding: 0.55rem;
   min-height: 0;
   flex: 1;
+}
+
+.preset-view.is-drop-target {
+  outline: 1px dashed #6ac7ff;
+  outline-offset: -3px;
+}
+
+.preset-drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 1rem;
+  border-radius: 8px;
+  background: rgba(17, 27, 35, 0.88);
+  color: #fff;
+  text-align: center;
+  pointer-events: none;
+}
+
+.preset-drop-overlay strong {
+  font-size: 0.95rem;
+}
+
+.preset-drop-overlay span {
+  color: var(--text-soft);
+  font-size: 0.76rem;
 }
 
 .editor-toolbar {
@@ -983,7 +1069,7 @@ button:disabled:hover {
   position: absolute;
   left: 30px;
   right: 30px;
-  top: 58px;
+  top: 64px;
   height: 2px;
   background: #3a3f47;
 }
@@ -1013,7 +1099,7 @@ button:disabled:hover {
 }
 
 .chain-end-glyph {
-  height: 64px;
+  height: 78px;
   margin-top: 16px;
   display: flex;
   align-items: center;
@@ -1033,7 +1119,7 @@ button:disabled:hover {
 }
 
 .block-tile {
-  width: 66px;
+  width: 82px;
 }
 
 /* Drop cue: while a drag floats over a tile, glow its left edge so it reads as
@@ -1087,8 +1173,9 @@ button:disabled:hover {
 }
 
 .block-face {
-  width: 64px;
-  height: 64px;
+  width: 80px;
+  height: 78px;
+  padding: 4px;
   border-radius: 8px;
   background: var(--block-color, #606060);
   display: flex;
@@ -1118,23 +1205,26 @@ button:disabled:hover {
 }
 
 .block-label {
-  padding: 0 5px;
+  width: 100%;
+  padding: 2px 3px;
+  border-radius: 4px;
   color: #fff;
-  font-size: 0.62rem;
-  font-weight: 600;
-  line-height: 1.15;
+  font-size: 0.75rem;
+  font-weight: 650;
   text-align: center;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  overflow-wrap: anywhere;
   overflow: hidden;
   display: -webkit-box;
-  line-clamp: 3;
-  -webkit-line-clamp: 3;
+  line-clamp: 4;
+  -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
 }
 
 .block-foot {
   height: 14px;
-  max-width: 64px;
-  font-size: 0.55rem;
+  max-width: 80px;
+  font-size: 0.58rem;
   line-height: 14px;
   color: #8a8f98;
   white-space: nowrap;
@@ -1444,6 +1534,59 @@ button.param-value.is-editable:focus-visible {
   color: #6b7078;
   font-size: 0.58rem;
   margin-top: 0.1rem;
+}
+
+/* Min/Max sweep of an EXP or footswitch assignment (manual pp. 32–33). One
+   compact row per end, so the percent readout stays legible in a narrow
+   inspector and on a phone. */
+.param-range-ctl {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin-top: 0.3rem;
+  padding: 0.3rem 0.45rem 0.35rem;
+  border: 1px solid #26282c;
+  border-radius: 6px;
+  background: #131416;
+}
+
+.param-range-ctl .param-range-line {
+  display: grid;
+  grid-template-columns: 2rem 1fr 2.6rem;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.param-range-label {
+  color: #8a8f98;
+  font-size: 0.58rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.param-range-pct {
+  color: #cfd3d8;
+  font-size: 0.58rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.param-range-slider {
+  width: 100%;
+  min-width: 0;
+  height: 1rem;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  accent-color: var(--amber);
+  cursor: ew-resize;
+}
+
+.param-range-reverse {
+  color: #e3b341;
+  font-size: 0.55rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 
@@ -2952,6 +3095,16 @@ dl.save-backup-info dd {
     height: 44px;
   }
 
+  .preset-search input {
+    min-height: 44px;
+    padding-right: 2.9rem;
+  }
+
+  .preset-search-clear {
+    width: 44px;
+    min-height: 44px;
+  }
+
   .preset-item {
     min-height: 44px;
     align-items: center;
@@ -2979,13 +3132,18 @@ dl.save-backup-info dd {
   }
 
   .block-tile {
-    width: 78px;
-    min-height: 116px;
+    width: 100px;
+    min-height: 130px;
   }
 
   .block-face {
-    width: 74px;
-    height: 74px;
+    width: 96px;
+    height: 90px;
+  }
+
+  .block-label {
+    font-size: 0.82rem;
+    line-height: 1.2;
   }
 
   .block-assign {
@@ -2998,16 +3156,16 @@ dl.save-backup-info dd {
     height: 18px;
     line-height: 18px;
     font-size: 0.62rem;
-    max-width: 74px;
+    max-width: 96px;
   }
 
   .chain-end {
     width: 60px;
-    min-height: 100px;
+    min-height: 110px;
   }
 
   .chain-end-glyph {
-    height: 74px;
+    height: 90px;
     font-size: 1.7rem;
   }
 
@@ -3017,7 +3175,7 @@ dl.save-backup-info dd {
   }
 
   .signal-line {
-    top: 70px;
+    top: 73px;
   }
 
   .inspector-tabs button {
@@ -3065,6 +3223,25 @@ dl.save-backup-info dd {
   .param-slider {
     inset: -15px 0;
     height: calc(100% + 30px);
+  }
+
+  /* Min/Max sweep: each slider gets a full 44 px touch lane. */
+  .param-range-ctl {
+    gap: 0.2rem;
+    padding: 0.35rem 0.5rem 0.45rem;
+  }
+
+  .param-range-ctl .param-range-line {
+    grid-template-columns: 2.6rem 1fr 3rem;
+  }
+
+  .param-range-slider {
+    height: 44px;
+  }
+
+  .param-range-label,
+  .param-range-pct {
+    font-size: 0.72rem;
   }
 
   .context-menu button {

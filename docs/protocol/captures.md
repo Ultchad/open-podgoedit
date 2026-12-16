@@ -18,6 +18,40 @@ because they may contain personal preset names; derived fixtures live in
 | `podgo-move-effect.pcapng` | | two op-21 chain uploads after drags | writes.md §2.5d |
 | `podgo-snapshots.pcapng` | 2026-11-24 | snapshot 2→1, parameter→snapshots, rename, LED colour, save | writes.md §2.5c |
 | `podgo-webui-a9-p1.pcapng` | 2026-12-07 | block bypass moved to FS7, FS8 then EXP Toe (op 56 groups 6/7/8, op-33 queries 7/8/9) | writes.md, presets.md, notifications.md |
+| `podgo-webui-a11-p0.pcapng` | 2026-12-08 | Global EQ: bypass On/Off/On, two edits per band, 6 op-77 reads | writes.md §2.10 |
+
+## `podgo-webui-a11-p0.pcapng` (2026-12-08)
+
+POD Go Edit 2.50 with a POD Go Wireless on fw 2.50, same capture setup as the
+other WebUI sessions. The capture starts mid-session (no handshake) and covers
+only the Global EQ window: bypass On, Off, On, then two edits per band.
+
+| Transactions | Command | Content |
+|---|---|---|
+| 1094–1096 | op 25 | bypass field `203`: `true`, `false`, `true` |
+| 1097–1109 | op 25 | field `199` (low cut), 13 frequency values |
+| 1110 | op 77 | read: flat defaults |
+| 1111–1122 | op 25 | low band: `190` (frequency) then `192` (gain), 6 pairs |
+| 1123 | op 77 | read |
+| 1124–1137 | op 25 | mid band: `193` (frequency) then `195` (gain), 7 pairs |
+| 1138 | op 77 | read |
+| 1139–1147 | op 25 | high band: `196` (frequency) then `198` (gain), 5 pairs |
+| 1148 | op 77 | read |
+| 1149–1157 | op 25 | field `200` (high cut), 9 frequency values |
+| 1158–1159 | op 77 | two reads in a row |
+
+Each op-25 write answers status `0` and is echoed by an op-22 notification
+(`{82: 0, 68: 9, 121: 25, 106: {118: field, 119: value}}`). The frequency
+value of a band uses command byte `0x04`, the gain that follows it uses
+`0x0c`; every other op-25 frame uses `0x04`.
+
+All six op-77 answers are byte-identical and return the flat EQ: LowFreq 110,
+LowQ 0.707, LowGain 0, MidFreq 2000, MidQ 0.707, MidGain 0, HighFreq 8000,
+HighQ 0.707, HighGain 0, LowCut 19.9, HighCut 20100, Enable true. The two
+backups taken around the session (`POD Go Wireless Backup 2026-12-08.pgb` and
+`…_after.pgb`) have the same flat `GLOB.EQ`, so none of the edits were stored.
+Q (fields `191`, `194`, `197`) and fields `201`/`202` were read but never
+written. See writes.md §2.10.
 
 ## `podgo-webui-a9-p1.pcapng` (2026-12-07)
 

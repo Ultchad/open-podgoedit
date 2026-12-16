@@ -1,9 +1,10 @@
-// Global settings window (first version).
+// Global settings window.
 //
 // The official editor edits these in *Window → Global EQ* and *Preferences →
-// Device Settings*. Here they come from the `GLOB` member of an imported
-// `.pgb`, so the dialog is honest about its scope: applying the draft changes
-// the backup copy in this tab, not the pedal.
+// Device Settings*. The Global EQ is read from a connected pedal (operation
+// 77) and written back one changed value at a time (operation 25); the rest of
+// the document comes from the `GLOB` member of an imported `.pgb`, so the
+// device settings tab stays an offline, backup-only editor.
 
 import { useEffect, useState } from 'react';
 
@@ -11,6 +12,7 @@ import {
   DEFAULT_GLOBAL_EQ,
   readGlobalSettings,
   writeGlobalSettings,
+  type GlobalEqNumberKey,
   type GlobalEqSettings,
   type GlobalSettings,
 } from '../globalSettings';
@@ -20,14 +22,16 @@ interface Props {
   open: boolean;
   /** `GLOB` document of the imported backup, or `null` when none is loaded. */
   globals: Record<string, unknown> | null;
+  /** Global EQ read from the connected pedal (op 77), when available. */
+  liveEq?: GlobalEqSettings | null;
+  /** True while the pedal read is in flight. */
+  liveBusy?: boolean;
   onClose: () => void;
   /** Receives the merged document; the page keeps it for the `.pgb` export. */
   onApply: (globals: Record<string, unknown>) => void;
 }
 
-type NumberKey = {
-  [K in keyof GlobalEqSettings]: GlobalEqSettings[K] extends number ? K : never;
-}[keyof GlobalEqSettings];
+type NumberKey = GlobalEqNumberKey;
 
 interface Band {
   label: string;
@@ -61,24 +65,35 @@ const BANDS: readonly Band[] = [
   },
 ];
 
+/** Backup values, overridden by the pedal read when one is available. */
+function initialDraft(
+  globals: Record<string, unknown> | null,
+  liveEq: GlobalEqSettings | null,
+): GlobalSettings {
+  const settings = readGlobalSettings(globals);
+  return liveEq ? { ...settings, eq: { ...liveEq } } : settings;
+}
+
 export default function GlobalSettingsDialog({
   open,
   globals,
+  liveEq = null,
+  liveBusy = false,
   onClose,
   onApply,
 }: Props) {
   const { dialogRef, onBackdropClick } = useDialog(open, onClose);
   const [draft, setDraft] = useState<GlobalSettings>(() =>
-    readGlobalSettings(globals),
+    initialDraft(globals, liveEq),
   );
   const [tab, setTab] = useState<'eq' | 'device'>('eq');
 
   useEffect(() => {
     if (open) {
-      setDraft(readGlobalSettings(globals));
+      setDraft(initialDraft(globals, liveEq));
       setTab('eq');
     }
-  }, [open, globals]);
+  }, [open, globals, liveEq]);
 
   if (!open) {
     return null;
@@ -117,9 +132,22 @@ export default function GlobalSettingsDialog({
           </button>
         </div>
         <p className="modal-hint">
-          From the imported <code>.pgb</code> backup. <strong>Apply</strong>{' '}
-          updates this tab's backup copy; export <strong>Backup (.pgb)</strong>{' '}
-          to keep it. The pedal is not written.
+          {liveBusy ? (
+            'Reading the Global EQ from the connected pedal…'
+          ) : liveEq ? (
+            <>
+              Read from the connected pedal. <strong>Apply</strong> sends only
+              the values you change (operation 25); the other bands stay as
+              they are on the pedal.
+            </>
+          ) : (
+            <>
+              From the imported <code>.pgb</code> backup.{' '}
+              <strong>Apply</strong> updates this tab's backup copy; export{' '}
+              <strong>Backup (.pgb)</strong> to keep it. The pedal is not
+              written.
+            </>
+          )}
         </p>
 
         <div className="global-tabs" role="tablist" aria-label="Global tabs">
@@ -141,6 +169,12 @@ export default function GlobalSettingsDialog({
             aria-selected={tab === 'device'}
             aria-controls="global-panel-device"
             className={tab === 'device' ? 'is-active' : ''}
+            disabled={globals === null}
+            title={
+              globals === null
+                ? 'Import a .pgb backup to edit device settings'
+                : undefined
+            }
             onClick={() => setTab('device')}
           >
             Device
@@ -275,6 +309,7 @@ export default function GlobalSettingsDialog({
               id="global-exp2-fs78"
               type="checkbox"
               checked={draft.exp2Fs78}
+              disabled={globals === null}
               onChange={(event) =>
                 setDraft((current) => ({
                   ...current,
@@ -288,9 +323,9 @@ export default function GlobalSettingsDialog({
             </span>
           </label>
           <p className="global-note">
-            FS7/8 function, tempo recall and snapshot-edit options are read but
-            not editable yet: their value mapping still needs a protocol
-            capture.
+            {globals === null
+              ? 'Import a .pgb backup to read and edit device settings; the Global EQ above is read live from the pedal.'
+              : 'FS7/8 function, tempo recall and snapshot-edit options are read but not editable yet: their value mapping still needs a protocol capture.'}
           </p>
         </section>
 
@@ -302,6 +337,7 @@ export default function GlobalSettingsDialog({
             id="global-apply"
             type="button"
             className="save-confirm"
+            disabled={liveBusy}
             onClick={() => onApply(writeGlobalSettings(globals ?? {}, draft))}
           >
             Apply

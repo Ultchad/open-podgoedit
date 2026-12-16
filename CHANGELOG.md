@@ -6,6 +6,54 @@ semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
+- **Search presets in the active setlist.** The librarian has a search box
+  above the list: in **Factory** it filters factory presets, in **User** it
+  filters User presets, matching names and slot labels case-insensitively.
+  Each tab keeps its own query; clear it with the × button or **Escape**.
+- **Readable effect and amp names in the chain.** Block tiles are wider and
+  taller with a larger, high-contrast label on a subtle dark backing, and the
+  name wraps up to four lines instead of three. Touch layouts get an even
+  larger label. The full model name remains in the tile tooltip.
+- **Drag a `.pgp` onto the preset view to replace the open preset.** Dropping
+  a single `.pgp` file on the editor area shows a drop cue, checks the
+  extension, reads and validates the document as a single preset (rejecting
+  malformed files and `.pgb` backups renamed to `.pgp`), then asks for
+  confirmation before replacing the currently open User slot with an offline
+  copy (for example, dropping while User 01A is open replaces 01A). Declining
+  leaves the slot unchanged; dropping while a read-only Factory preset is open
+  is rejected. Rejected files leave the current preset and library unchanged
+  and show an explanatory notice.
+- **Global EQ reads and writes the pedal.** Opening **Global** with a pedal
+  connected now reads the whole 5-band EQ from the device (operation 77) and
+  seeds the dialog from it instead of from a backup. **Apply** diffs the draft
+  and sends only the values you changed, one operation-25 command each, so the
+  pedal's untouched bands are never overwritten. Live writes require a
+  successful read; offline, the dialog keeps editing the imported `.pgb`
+  exactly as before. Both frames are reproduced byte for byte from a
+  2026-12-08 POD Go Edit capture and are **not hardware-validated** from this
+  build yet. See [Global settings](docs/user/global-settings.md).
+- **EXP Min/Max sliders sit behind a Developer tools toggle.** Assigning
+  EXP 1/2 or EXP Toe still works, but their **Min**/**Max** sliders stay
+  hidden until **Developer tools → EXP controller test** is ticked (remembered
+  in the browser), and the editor refuses to write an EXP sweep while it is
+  off. Footswitches always show the sliders. New assignments start at
+  **Min 0 %** and **Max 100 %**. The gate exists because the live op-37 sweep
+  endpoints are not hardware-validated yet.
+- **Min/Max sweep for controller assignments.** A parameter that follows
+  EXP 1/2, FS 1–8 or EXP Toe now shows compact **Min** and **Max** sliders
+  under its controller menu (*POD Go Edit 2.50* pilot's guide, pp. 32–33).
+  The values are controller positions in percent, not parameter units, and
+  setting **Min above Max reverses the sweep** as the official editor allows.
+  Offline they are stored as `@min`/`@max` and exported in the `.pgp`; live
+  they re-send op 37 with keys `72`/`73` (capture-backed shape, endpoints not
+  yet hardware-validated). A sweep still queued when the controller changes is
+  dropped, so removing an assignment can no longer be undone by a late sweep
+  write that re-assigns the controller on the pedal. Snapshots has no sweep, so
+  the sliders only appear for the pedals and footswitches. The sliders stack
+  one per line and get 44 px touch lanes on phones. See
+  [Preset management](docs/user/preset-management.md#3-editing-offline).
 - **Connect state is the button outline.** The red/green dot next to
   **Connect** is gone; the button itself is outlined red until a pedal answers
   and green while connected.

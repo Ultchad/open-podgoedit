@@ -224,6 +224,252 @@ function buildPgb(
   ]);
 }
 
+async function dispatchFileDrag(
+  page: Page,
+  events: ('dragenter' | 'dragover' | 'drop')[],
+  name: string,
+  content: string | Buffer,
+  mimeType = 'application/json',
+): Promise<void> {
+  const bytes = Array.from(
+    typeof content === 'string' ? Buffer.from(content, 'utf8') : content,
+  );
+  await page.locator('.preset-view').evaluate(
+    (target, payload) => {
+      const dt = new DataTransfer();
+      dt.items.add(
+        new File([new Uint8Array(payload.bytes)], payload.name, {
+          type: payload.mimeType,
+        }),
+      );
+      for (const type of payload.events) {
+        target.dispatchEvent(
+          new DragEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            dataTransfer: dt,
+          }),
+        );
+      }
+    },
+    { events, name, bytes, mimeType },
+  );
+}
+
+test('drops a .pgp file to replace the open User preset after confirmation', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  const pgp = JSON.stringify(presetDocument('Dropped Lead'));
+
+  await dispatchFileDrag(page, ['dragenter', 'dragover'], 'Dropped Lead.pgp', pgp);
+  await expect(page.locator('.preset-view')).toHaveClass(/is-drop-target/);
+  await expect(page.locator('.preset-drop-overlay')).toContainText(
+    'Drop .pgp preset to replace the open preset',
+  );
+  await expect(page.locator('.preset-drop-overlay')).toContainText(
+    'You will be asked to confirm before the slot is replaced.',
+  );
+
+  const promptPromise = page.waitForEvent('dialog');
+  const dropPromise = dispatchFileDrag(
+    page,
+    ['dragenter', 'dragover', 'drop'],
+    'Dropped Lead.pgp',
+    pgp,
+  );
+  const prompt = await promptPromise;
+  expect(prompt.message()).toContain(
+    'Replace User 01A “New Preset” with the dropped preset “Dropped Lead”?',
+  );
+  expect(prompt.message()).toContain('The pedal is not written.');
+  await prompt.accept();
+  await dropPromise;
+
+  await expect(page.locator('.preset-title-name')).toHaveText('Dropped Lead');
+  await expect(page.locator('#save-notice')).toContainText(
+    'Replaced User 01A with “Dropped Lead” from dropped Dropped Lead.pgp as an offline copy.',
+  );
+  await expect(page.locator('.preset-drop-overlay')).toHaveCount(0);
+  await expect(page.locator('.preset-view')).not.toHaveClass(/is-drop-target/);
+  await expect(
+    page.locator('.preset-item[data-setlist="1"][data-slot="0"] .preset-name'),
+  ).toHaveText('Dropped Lead');
+  await expect(
+    page.locator('.preset-item[data-setlist="1"][data-slot="1"] .preset-name'),
+  ).toHaveText('Empty');
+  await expect(page.locator('.readonly-chip')).toHaveText('offline');
+});
+
+test('declining a dropped .pgp replacement leaves the open slot unchanged', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  const pgp = JSON.stringify(presetDocument('Dropped Lead'));
+
+  const promptPromise = page.waitForEvent('dialog');
+  const dropPromise = dispatchFileDrag(
+    page,
+    ['dragenter', 'dragover', 'drop'],
+    'Dropped Lead.pgp',
+    pgp,
+  );
+  const prompt = await promptPromise;
+  expect(prompt.message()).toContain(
+    'Replace User 01A “New Preset” with the dropped preset “Dropped Lead”?',
+  );
+  await prompt.dismiss();
+  await dropPromise;
+
+  await expect(page.locator('.preset-title-name')).toHaveText('New Preset');
+  await expect(page.locator('#save-notice')).toContainText(
+    'Drop import cancelled. User 01A was not changed.',
+  );
+  await expect(
+    page.locator('.preset-item[data-setlist="1"][data-slot="0"] .preset-name'),
+  ).toHaveText('New Preset');
+  await expect(
+    page.locator('.preset-item[data-setlist="1"][data-slot="1"] .preset-name'),
+  ).toHaveText('Empty');
+  await expect(page.locator('.preset-drop-overlay')).toHaveCount(0);
+});
+
+test('drops a .pgp file into the currently open User slot, not the first empty one', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  const pgp = JSON.stringify(presetDocument('Test Clean'));
+
+  // Import into User 01B through the dialog, which leaves it open.
+  await page.locator('#import-edit-file').click();
+  await page.locator('#import-file').setInputFiles({
+    name: 'Test Clean.pgp',
+    mimeType: 'application/json',
+    buffer: Buffer.from(pgp),
+  });
+  await page.locator('#import-open').click();
+  await expect(page.locator('.editor-source')).toContainText('User 01B');
+
+  const dropped = JSON.stringify(presetDocument('Dropped Lead'));
+  const promptPromise = page.waitForEvent('dialog');
+  const dropPromise = dispatchFileDrag(
+    page,
+    ['dragenter', 'dragover', 'drop'],
+    'Dropped Lead.pgp',
+    dropped,
+  );
+  const prompt = await promptPromise;
+  expect(prompt.message()).toContain(
+    'Replace User 01B “Test Clean” with the dropped preset “Dropped Lead”?',
+  );
+  await prompt.accept();
+  await dropPromise;
+
+  await expect(page.locator('.preset-title-name')).toHaveText('Dropped Lead');
+  await expect(page.locator('#save-notice')).toContainText(
+    'Replaced User 01B with “Dropped Lead” from dropped Dropped Lead.pgp as an offline copy.',
+  );
+  await expect(
+    page.locator('.preset-item[data-setlist="1"][data-slot="0"] .preset-name'),
+  ).toHaveText('New Preset');
+  await expect(
+    page.locator('.preset-item[data-setlist="1"][data-slot="1"] .preset-name'),
+  ).toHaveText('Dropped Lead');
+});
+
+test('rejects dropping a .pgp file while a read-only Factory preset is open', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  await page.getByRole('tab', { name: /^Factory/ }).click();
+  await page
+    .locator('.preset-item[data-setlist="0"][data-slot="0"]')
+    .click();
+  await expect(page.locator('.preset-title-name')).toHaveText('US Deluxe Nrm');
+
+  const dialogs: string[] = [];
+  page.on('dialog', (dialog) => {
+    dialogs.push(dialog.message());
+    void dialog.dismiss();
+  });
+  await dispatchFileDrag(
+    page,
+    ['dragenter', 'dragover', 'drop'],
+    'Dropped Lead.pgp',
+    JSON.stringify(presetDocument('Dropped Lead')),
+  );
+
+  await expect(page.locator('#save-notice')).toContainText(
+    'Cannot import “Dropped Lead.pgp”: Factory 01A is read-only; open a User preset to replace with the dropped .pgp file.',
+  );
+  expect(dialogs).toEqual([]);
+  await expect(page.locator('.preset-title-name')).toHaveText('US Deluxe Nrm');
+  await page.getByRole('tab', { name: /^User/ }).click();
+  await expect(
+    page.locator('.preset-item[data-setlist="1"][data-slot="0"] .preset-name'),
+  ).toHaveText('New Preset');
+  await expect(
+    page.locator('.preset-item[data-setlist="1"][data-slot="1"] .preset-name'),
+  ).toHaveText('Empty');
+});
+
+test('rejects dropped files that are not valid .pgp presets', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  const title = page.locator('.preset-title-name');
+  const before = await title.textContent();
+
+  // Wrong extension: rejected before reading, even if the bytes are JSON.
+  await dispatchFileDrag(
+    page,
+    ['dragenter', 'dragover', 'drop'],
+    'Not a preset.pgb',
+    JSON.stringify(presetDocument('Ignored')),
+  );
+  await expect(page.locator('#save-notice')).toContainText(
+    'Cannot import “Not a preset.pgb”: only .pgp preset files can be dropped here',
+  );
+  await expect(title).toHaveText(before ?? '');
+
+  // Valid extension, malformed JSON.
+  await dispatchFileDrag(
+    page,
+    ['dragenter', 'dragover', 'drop'],
+    'Broken.pgp',
+    '{not valid json',
+  );
+  await expect(page.locator('#save-notice')).toContainText(
+    'Cannot import “Broken.pgp”',
+  );
+  await expect(title).toHaveText(before ?? '');
+
+  // A .pgb backup renamed to .pgp is still not a single preset.
+  const backup = buildPgb([
+    { name: 'Factory', presets: [{}, {}, {}, {}, {}] },
+    { name: 'User', presets: [presetBody('Backup Lead')] },
+  ]);
+  await dispatchFileDrag(
+    page,
+    ['dragenter', 'dragover', 'drop'],
+    'Renamed.pgp',
+    backup,
+    'application/octet-stream',
+  );
+  await expect(page.locator('#save-notice')).toContainText(
+    'Cannot import “Renamed.pgp”: the file is a .pgb backup, not a .pgp preset',
+  );
+  await expect(title).toHaveText(before ?? '');
+  await expect(
+    page.locator('.preset-item[data-setlist="1"][data-slot="1"] .preset-name'),
+  ).toHaveText('Empty');
+});
+
 test('opens .pgp and .pgb files without device writes', async ({ page }) => {
   const pgp = presetDocument('Test Clean');
   const pgb = buildPgb([
