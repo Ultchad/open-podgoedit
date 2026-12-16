@@ -9,7 +9,7 @@
 // in that menu swaps with another slot, so no drag gesture is needed. On a
 // phone the whole librarian is an off-canvas drawer, opened from the header.
 
-import { Fragment, useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 
 import { slotLabel } from '../catalog';
 import type { SetlistEntry } from '../types';
@@ -72,6 +72,30 @@ export default function PresetList({
 }: PresetListProps) {
   const entries = setlists[activeSetlist];
   const user = activeSetlist === 1;
+  // A separate query per setlist: searching Factory never leaks into User and
+  // switching tabs keeps the search scoped to the list on screen.
+  const [queries, setQueries] = useState<Record<0 | 1, string>>({
+    0: '',
+    1: '',
+  });
+  const query = queries[activeSetlist];
+  const trimmedQuery = query.trim();
+  const normalizedQuery = trimmedQuery.toLowerCase();
+  const visibleEntries = entries
+    ? entries.filter((entry) => {
+        if (!normalizedQuery) {
+          return true;
+        }
+        return (
+          (entry.name ?? '').toLowerCase().includes(normalizedQuery) ||
+          slotLabel(entry.slot).toLowerCase().includes(normalizedQuery)
+        );
+      })
+    : null;
+
+  function setQuery(next: string): void {
+    setQueries((current) => ({ ...current, [activeSetlist]: next }));
+  }
 
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -80,7 +104,12 @@ export default function PresetList({
   // the currently-loaded name is never hidden behind the edge of the drawer.
   useEffect(() => {
     const container = listRef.current;
-    if (!container || loadedSetlist !== activeSetlist || loadedSlot === null) {
+    if (
+      !container ||
+      loadedSetlist !== activeSetlist ||
+      loadedSlot === null ||
+      normalizedQuery
+    ) {
       return;
     }
     const active = container.querySelector<HTMLElement>(
@@ -104,7 +133,7 @@ export default function PresetList({
     const maxScroll = container.scrollHeight - container.clientHeight;
     const clamped = Math.max(0, Math.min(target, Math.max(0, maxScroll)));
     container.scrollTo({ top: clamped, behavior: 'smooth' });
-  }, [activeSetlist, loadedSetlist, loadedSlot]);
+  }, [activeSetlist, loadedSetlist, loadedSlot, normalizedQuery]);
 
   return (
     <aside
@@ -118,7 +147,9 @@ export default function PresetList({
         <h2>Presets</h2>
         <span className="librarian-count">
           {entries
-            ? `${entries.filter((entry) => entry.name).length}/${entries.length}`
+            ? normalizedQuery
+              ? `${visibleEntries?.length ?? 0}/${entries.length}`
+              : `${entries.filter((entry) => entry.name).length}/${entries.length}`
             : '—'}
         </span>
         {onToggleCollapsed && (
@@ -168,12 +199,54 @@ export default function PresetList({
           ))}
         </div>
 
-        {entries === null ? (
+        <div className="preset-search">
+          <label className="visually-hidden" htmlFor="preset-search-input">
+            Search {NAMES[activeSetlist]} presets
+          </label>
+          <input
+            id="preset-search-input"
+            type="search"
+            value={query}
+            placeholder={`Search ${NAMES[activeSetlist]} presets`}
+            aria-label={`Search ${NAMES[activeSetlist]} presets`}
+            autoComplete="off"
+            spellCheck={false}
+            disabled={entries === null}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && query) {
+                event.preventDefault();
+                setQuery('');
+              }
+            }}
+          />
+          {query ? (
+            <button
+              id="preset-search-clear"
+              type="button"
+              className="preset-search-clear"
+              aria-label="Clear preset search"
+              title="Clear search"
+              onClick={() => {
+                setQuery('');
+                document.getElementById('preset-search-input')?.focus();
+              }}
+            >
+              ×
+            </button>
+          ) : null}
+        </div>
+
+        {entries === null || visibleEntries === null ? (
           <p className="librarian-empty">
             {NAMES[activeSetlist]} setlist not loaded yet.
             <br />
             Offline mode fills it on load; connect the pedal to read the real
             one.
+          </p>
+        ) : visibleEntries.length === 0 ? (
+          <p className="librarian-empty" id="preset-search-empty">
+            No {NAMES[activeSetlist]} presets match “{trimmedQuery}”.
           </p>
         ) : (
           <div
@@ -182,7 +255,7 @@ export default function PresetList({
             role="listbox"
             aria-label={`${NAMES[activeSetlist]} presets`}
           >
-            {entries.map((entry, position) => {
+            {visibleEntries.map((entry, position) => {
               const loaded =
                 loadedSetlist === activeSetlist && entry.slot === loadedSlot;
               // A subtle rule between banks (01A…01D | 02A…): the pedal groups

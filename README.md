@@ -21,8 +21,9 @@ inspired by [openpodgo](https://github.com/agarat/openpodgo).
 
 ## What you can do
 
-- **Manage your presets** in a familiar Factory/User librarian — browse, open,
-  rename, copy, move, import and export, all without touching a pedal.
+- **Manage your presets** in a familiar Factory/User librarian — search the
+  active setlist, browse, open, rename, copy, move, import (including dropping
+  a `.pgp` onto the editor) and export, all without touching a pedal.
 - **Edit chains and sounds** — swap or delete effects, tweak parameters, edit
   the Input (input gate/threshold/decay + input type) and Output (pan/level)
   stages, and organise snapshots.

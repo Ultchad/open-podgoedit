@@ -4,7 +4,7 @@
 // user saves. Toolbar actions stay deliberately small: save and export live
 // here, everything else is in the header or the right-click menu.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   categoryColor,
   modelById,
@@ -121,6 +121,8 @@ interface Props {
   saveTitle: string;
   canRename: boolean;
   onRename: () => void;
+  /** Import files dropped onto the preset view (validated by the page). */
+  onImportPgpFiles?: (files: File[]) => void | Promise<void>;
 }
 
 const SETLISTS = ['Factory', 'User'] as const;
@@ -166,6 +168,7 @@ export default function PresetView({
   saveTitle,
   // canRename,
   // onRename,
+  onImportPgpFiles,
 }: Props) {
   const processing = processingChain(structure.chain);
   const [selected, setSelected] = useState<Selection>(() =>
@@ -184,6 +187,13 @@ export default function PresetView({
     index: number;
   } | null>(null);
   const [longPressTimer, setLongPressTimer] = useState<number | null>(null);
+  const [dropState, setDropState] = useState<'idle' | 'over' | 'importing'>(
+    'idle',
+  );
+  const dragDepth = useRef(0);
+
+  const carriesFiles = (event: React.DragEvent): boolean =>
+    Array.from(event.dataTransfer?.types ?? []).includes('Files');
 
   // Reset on a new preset, not on an edit: a parameter write replaces the
   // structure object, and resetting there would jump back to the first slot.
@@ -435,7 +445,66 @@ export default function PresetView({
     : [];
 
   return (
-    <div className="preset-view">
+    <div
+      className={`preset-view${dropState === 'over' ? ' is-drop-target' : ''}`}
+      onDragEnter={(event) => {
+        if (!onImportPgpFiles || !carriesFiles(event)) {
+          return;
+        }
+        event.preventDefault();
+        dragDepth.current += 1;
+        setDropState((current) =>
+          current === 'importing' ? current : 'over',
+        );
+      }}
+      onDragOver={(event) => {
+        if (!onImportPgpFiles || !carriesFiles(event)) {
+          return;
+        }
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+        setDropState((current) =>
+          current === 'importing' ? current : 'over',
+        );
+      }}
+      onDragLeave={(event) => {
+        if (!onImportPgpFiles || !carriesFiles(event)) {
+          return;
+        }
+        dragDepth.current = Math.max(0, dragDepth.current - 1);
+        if (dragDepth.current === 0) {
+          setDropState((current) =>
+            current === 'importing' ? current : 'idle',
+          );
+        }
+      }}
+      onDrop={(event) => {
+        if (!onImportPgpFiles || !carriesFiles(event)) {
+          return;
+        }
+        event.preventDefault();
+        dragDepth.current = 0;
+        const files = Array.from(event.dataTransfer.files ?? []);
+        if (files.length === 0) {
+          setDropState('idle');
+          return;
+        }
+        setDropState('importing');
+        void Promise.resolve(onImportPgpFiles(files)).finally(() =>
+          setDropState('idle'),
+        );
+      }}
+    >
+      {dropState !== 'idle' && (
+        <div className="preset-drop-overlay" role="status" aria-live="polite">
+          <strong>
+            {dropState === 'importing'
+              ? 'Importing .pgp preset…'
+              : 'Drop .pgp preset to replace the open preset'}
+          </strong>
+          <span>You will be asked to confirm before the slot is replaced.</span>
+        </div>
+      )}
       <div className="editor-toolbar">
         <div className="preset-title">
           <span className="preset-slot">{slot !== null ? slotLabel(slot) : '——'}</span>

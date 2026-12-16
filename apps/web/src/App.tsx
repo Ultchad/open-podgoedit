@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
-import { readInputFile } from './androidFiles';
+import { readChosenFile, readInputFile } from './androidFiles';
 import { isDesktopShell } from './desktop';
 import {
   BackupBuilder,
@@ -104,6 +104,7 @@ import {
   backupFileName,
   clonePreset,
   hasImportedSnapshotParam,
+  parsePodgoEditFile,
   presetFileName,
   selectBackupContent,
   serializePgb,
@@ -2921,15 +2922,17 @@ export default function App() {
    * first empty slot). The JSON is editable and exportable offline; it has no
    * `l6-helix` body, so device writes stay impossible.
    */
-  function openImportedPreset(
+  async function openImportedPreset(
     preset: EditPreset,
     label: string,
     source: { setlist: number; slot: number } | null = null,
     backup: EditBackup | null = null,
-  ) {
-    // Explicit right-click target, then the slot the .pgb entry came from,
-    // then the first empty User slot.
+    replaceSlot: WorkingSlot | null = null,
+  ): Promise<{ slot: number; name: string } | null> {
+    // Explicit dropped-file replacement target, then the right-click target,
+    // then the slot the .pgb entry came from, then the first empty User slot.
     const target: WorkingSlot =
+      replaceSlot ??
       importTarget ??
       (source && source.setlist === 1
         ? { setlist: 1, slot: source.slot }
@@ -2955,10 +2958,13 @@ export default function App() {
       backup && source && backup.container
         ? { ...backup, source: { setlist: source.setlist, slot: source.slot } }
         : null;
-    void openLocalPreset(1, target.slot, stored, {
+    const opened = await openLocalPreset(1, target.slot, stored, {
       fresh: true,
       backup: fromBackup,
     });
+    if (!opened) {
+      return null;
+    }
     appendLog(
       `Imported "${name}" from ${label} into User ${slotLabel(
         target.slot,
@@ -2966,6 +2972,103 @@ export default function App() {
         fromBackup ? ' or .pgb' : ''
       }).`,
     );
+    return { slot: target.slot, name };
+  }
+
+  /**
+   * Import a `.pgp` preset dropped directly onto the preset view.
+   *
+   * The extension is checked before reading and the parsed document must be a
+   * single preset (a `.pgb` backup renamed to `.pgp` is rejected). Validation
+   * finishes before anything changes, so a rejected file leaves the current
+   * preset and the library untouched. A valid file replaces the preset open in
+   * the editor after a Yes/No confirmation; declining leaves the slot as is.
+   */
+  async function importDroppedPgpFiles(files: File[]): Promise<void> {
+    if (files.length !== 1) {
+      const message = 'Drop one .pgp preset file at a time.';
+      setSaveNotice({ kind: 'error', text: message });
+      appendLog(`ERROR import dropped file: ${message}`);
+      return;
+    }
+    const file = files[0];
+    if (!file.name.toLowerCase().endsWith('.pgp')) {
+      const message =
+        `Cannot import “${file.name}”: only .pgp preset files can be ` +
+        'dropped here. Use Import/Export for .pgb backups.';
+      setSaveNotice({ kind: 'error', text: message });
+      appendLog(`ERROR import dropped file “${file.name}”: ${message}`);
+      return;
+    }
+    try {
+      const bytes = await readChosenFile(file);
+      const parsed = await parsePodgoEditFile(bytes);
+      if (parsed.kind !== 'pgp') {
+        throw new Error(
+          'the file is a .pgb backup, not a .pgp preset; use Import/Export ' +
+            'for backups.',
+        );
+      }
+      // Reject a document the editor cannot render before touching the library.
+      toneToStructure(parsed.preset);
+      const current = currentPresetTarget();
+      if (!current) {
+        throw new Error('there is no open preset slot to replace.');
+      }
+      if (current.kind !== 1) {
+        throw new Error(
+          `Factory ${slotLabel(current.slot)} is read-only; open a User ` +
+            'preset to replace with the dropped .pgp file.',
+        );
+      }
+      const currentName =
+        slotName(1, current.slot) || structure?.preset.name || '';
+      const incomingName = parsed.preset.name || DEFAULT_PRESET_NAME;
+      const targetLabel = currentName
+        ? `User ${slotLabel(current.slot)} “${currentName}”`
+        : `User ${slotLabel(current.slot)}`;
+      if (
+        !window.confirm(
+          `Replace ${targetLabel} with the dropped preset “${incomingName}”?\n\n` +
+            'This replaces the browser copy in that slot. The pedal is not ' +
+            'written.',
+        )
+      ) {
+        setSaveNotice({
+          kind: 'info',
+          text: `Drop import cancelled. User ${slotLabel(
+            current.slot,
+          )} was not changed.`,
+        });
+        appendLog(
+          `Drop import cancelled: User ${slotLabel(current.slot)} was not replaced.`,
+        );
+        return;
+      }
+      setImportTarget(null);
+      const imported = await openImportedPreset(
+        parsed.preset,
+        `dropped file “${file.name}”`,
+        null,
+        null,
+        { setlist: 1, slot: current.slot },
+      );
+      if (!imported) {
+        return;
+      }
+      setSaveNotice({
+        kind: 'info',
+        text:
+          `Replaced User ${slotLabel(imported.slot)} with “${imported.name}” ` +
+          `from dropped ${file.name} as an offline copy.`,
+      });
+    } catch (failure) {
+      const detail =
+        failure instanceof Error ? failure.message : String(failure);
+      const message = `Cannot import “${file.name}”: ${detail}`;
+      setSaveNotice({ kind: 'error', text: message });
+      appendLog(`ERROR import dropped file “${file.name}”: ${detail}`);
+    }
   }
 
   /**
@@ -7473,6 +7576,7 @@ export default function App() {
               }
               canRename={workingDoc !== null}
               onRename={renameWorkingPreset}
+              onImportPgpFiles={importDroppedPgpFiles}
             />
           ) : (
             <div className="empty-editor">
@@ -7820,7 +7924,9 @@ export default function App() {
           setImportOpen(false);
           setImportTarget(null);
         }}
-        onOpenPreset={openImportedPreset}
+        onOpenPreset={(preset, label, source, backup) => {
+          void openImportedPreset(preset, label, source, backup);
+        }}
         onImportBackup={importBackupToLibrary}
         onExportBackup={exportBackupSelection}
         canExportFromPedal={connected}
