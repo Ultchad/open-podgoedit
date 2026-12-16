@@ -14,12 +14,15 @@ semantic versioning once it reaches 1.0.
   taller with a larger, high-contrast label on a subtle dark backing, and the
   name wraps up to four lines instead of three. Touch layouts get an even
   larger label. The full model name remains in the tile tooltip.
-- **Drag a `.pgp` onto the preset view to import it.** Dropping a single
-  `.pgp` file on the editor area shows a drop cue, checks the extension, reads
-  and validates the document as a single preset (rejecting malformed files and
-  `.pgb` backups renamed to `.pgp`), and opens a valid preset as an offline
-  copy in the first empty User slot. Rejected files leave the current preset
-  and library unchanged and show an explanatory notice.
+- **Drag a `.pgp` onto the preset view to replace the open preset.** Dropping
+  a single `.pgp` file on the editor area shows a drop cue, checks the
+  extension, reads and validates the document as a single preset (rejecting
+  malformed files and `.pgb` backups renamed to `.pgp`), then asks for
+  confirmation before replacing the currently open User slot with an offline
+  copy (for example, dropping while User 01A is open replaces 01A). Declining
+  leaves the slot unchanged; dropping while a read-only Factory preset is open
+  is rejected. Rejected files leave the current preset and library unchanged
+  and show an explanatory notice.
 - **Connect state is the button outline.** The red/green dot next to
   **Connect** is gone; the button itself is outlined red until a pedal answers
   and green while connected.

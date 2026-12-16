@@ -2894,10 +2894,12 @@ export default function App() {
     label: string,
     source: { setlist: number; slot: number } | null = null,
     backup: EditBackup | null = null,
+    replaceSlot: WorkingSlot | null = null,
   ): Promise<{ slot: number; name: string } | null> {
-    // Explicit right-click target, then the slot the .pgb entry came from,
-    // then the first empty User slot.
+    // Explicit dropped-file replacement target, then the right-click target,
+    // then the slot the .pgb entry came from, then the first empty User slot.
     const target: WorkingSlot =
+      replaceSlot ??
       importTarget ??
       (source && source.setlist === 1
         ? { setlist: 1, slot: source.slot }
@@ -2945,8 +2947,9 @@ export default function App() {
    *
    * The extension is checked before reading and the parsed document must be a
    * single preset (a `.pgb` backup renamed to `.pgp` is rejected). Validation
-   * finishes before the User library changes, so a rejected file leaves the
-   * current preset and the library untouched.
+   * finishes before anything changes, so a rejected file leaves the current
+   * preset and the library untouched. A valid file replaces the preset open in
+   * the editor after a Yes/No confirmation; declining leaves the slot as is.
    */
   async function importDroppedPgpFiles(files: File[]): Promise<void> {
     if (files.length !== 1) {
@@ -2975,10 +2978,47 @@ export default function App() {
       }
       // Reject a document the editor cannot render before touching the library.
       toneToStructure(parsed.preset);
+      const current = currentPresetTarget();
+      if (!current) {
+        throw new Error('there is no open preset slot to replace.');
+      }
+      if (current.kind !== 1) {
+        throw new Error(
+          `Factory ${slotLabel(current.slot)} is read-only; open a User ` +
+            'preset to replace with the dropped .pgp file.',
+        );
+      }
+      const currentName =
+        slotName(1, current.slot) || structure?.preset.name || '';
+      const incomingName = parsed.preset.name || DEFAULT_PRESET_NAME;
+      const targetLabel = currentName
+        ? `User ${slotLabel(current.slot)} “${currentName}”`
+        : `User ${slotLabel(current.slot)}`;
+      if (
+        !window.confirm(
+          `Replace ${targetLabel} with the dropped preset “${incomingName}”?\n\n` +
+            'This replaces the browser copy in that slot. The pedal is not ' +
+            'written.',
+        )
+      ) {
+        setSaveNotice({
+          kind: 'info',
+          text: `Drop import cancelled. User ${slotLabel(
+            current.slot,
+          )} was not changed.`,
+        });
+        appendLog(
+          `Drop import cancelled: User ${slotLabel(current.slot)} was not replaced.`,
+        );
+        return;
+      }
       setImportTarget(null);
       const imported = await openImportedPreset(
         parsed.preset,
         `dropped file “${file.name}”`,
+        null,
+        null,
+        { setlist: 1, slot: current.slot },
       );
       if (!imported) {
         return;
@@ -2986,8 +3026,8 @@ export default function App() {
       setSaveNotice({
         kind: 'info',
         text:
-          `Imported “${imported.name}” from dropped ${file.name} into User ` +
-          `${slotLabel(imported.slot)} as an offline copy.`,
+          `Replaced User ${slotLabel(imported.slot)} with “${imported.name}” ` +
+          `from dropped ${file.name} as an offline copy.`,
       });
     } catch (failure) {
       const detail =

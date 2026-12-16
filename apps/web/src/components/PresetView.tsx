@@ -477,9 +477,9 @@ export default function PresetView({
           <strong>
             {dropState === 'importing'
               ? 'Importing .pgp preset…'
-              : 'Drop .pgp preset to import'}
+              : 'Drop .pgp preset to replace the open preset'}
           </strong>
-          <span>It opens as an offline copy in the User library.</span>
+          <span>You will be asked to confirm before the slot is replaced.</span>
         </div>
       )}
       <div className="editor-toolbar">
