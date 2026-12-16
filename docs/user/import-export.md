@@ -23,6 +23,15 @@
 4. Review the summary (name, model count, warnings).
 5. Choose a destination User slot or keep it local.
 
+You can also **drag a `.pgp` file directly onto the preset view** (the editor
+area). While dragging a file the drop veil says so; on drop only one `.pgp` at a
+time is accepted and the extension is checked before the file is read. The app
+then parses and validates the JSON as a single POD Go preset (a `.pgb` backup
+renamed to `.pgp`, malformed JSON or a file without `data.tone` is rejected
+with an error and the library is left unchanged). A valid preset opens as an
+offline copy in the first empty User slot. For `.pgb` backups and choosing a
+specific slot, use the dialog above.
+
 A `.pgb` backup also lets you choose which parts to bring in: Factory presets,
 User presets, impulse responses and globals. Unticking a setlist hides it from
 the slot browser. **Import N preset(s)** adds the ticked presets of the checked

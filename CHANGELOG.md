@@ -6,6 +6,20 @@ semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+- **Search presets in the active setlist.** The librarian has a search box
+  above the list: in **Factory** it filters factory presets, in **User** it
+  filters User presets, matching names and slot labels case-insensitively.
+  Each tab keeps its own query; clear it with the × button or **Escape**.
+- **Readable effect and amp names in the chain.** Block tiles are wider and
+  taller with a larger, high-contrast label on a subtle dark backing, and the
+  name wraps up to four lines instead of three. Touch layouts get an even
+  larger label. The full model name remains in the tile tooltip.
+- **Drag a `.pgp` onto the preset view to import it.** Dropping a single
+  `.pgp` file on the editor area shows a drop cue, checks the extension, reads
+  and validates the document as a single preset (rejecting malformed files and
+  `.pgb` backups renamed to `.pgp`), and opens a valid preset as an offline
+  copy in the first empty User slot. Rejected files leave the current preset
+  and library unchanged and show an explanatory notice.
 - **Connect state is the button outline.** The red/green dot next to
   **Connect** is gone; the button itself is outlined red until a pedal answers
   and green while connected.

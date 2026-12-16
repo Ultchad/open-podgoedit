@@ -108,6 +108,95 @@ test('opens a bundled factory preset offline', async ({ page }) => {
   await expect(page.locator('.preset-title-name')).toHaveText('BAS:Agua 51');
 });
 
+test('searches the setlist on screen without leaking between tabs', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+
+  const search = page.locator('#preset-search-input');
+  await expect(search).toBeVisible();
+  await expect(search).toHaveAttribute('placeholder', 'Search User presets');
+  await expect(page.locator('.preset-item')).toHaveCount(128);
+
+  // User tab: the default library has one named slot.
+  await search.fill('new preset');
+  await expect(page.locator('.preset-item')).toHaveCount(1);
+  await expect(page.locator('.preset-item .preset-name')).toHaveText(
+    'New Preset',
+  );
+  await expect(page.locator('.librarian-count')).toHaveText('1/128');
+
+  // A query with no matches explains itself.
+  await search.fill('no-such-user-preset');
+  await expect(page.locator('.preset-item')).toHaveCount(0);
+  await expect(page.locator('#preset-search-empty')).toContainText(
+    'No User presets match',
+  );
+
+  // Factory keeps its own query: the User search does not leak across tabs.
+  await page.getByRole('tab', { name: /^Factory/ }).click();
+  await expect(search).toHaveValue('');
+  await expect(search).toHaveAttribute('placeholder', 'Search Factory presets');
+  await expect(page.locator('.preset-item')).toHaveCount(128);
+
+  await search.fill('deluxe');
+  const names = await page.locator('.preset-item .preset-name').allTextContents();
+  expect(names.length).toBeGreaterThan(0);
+  expect(names.length).toBeLessThan(128);
+  for (const name of names) {
+    expect(name.toLowerCase()).toContain('deluxe');
+  }
+  await expect(page.locator('.librarian-count')).toContainText('/128');
+
+  // A filtered row is still actionable.
+  await page.locator('.preset-item').first().click();
+  await expect(page.locator('.preset-title-name')).toContainText(/deluxe/i);
+
+  // Clearing restores the full Factory setlist; slot labels are searchable.
+  await page.locator('#preset-search-clear').click();
+  await expect(search).toHaveValue('');
+  await expect(page.locator('.preset-item')).toHaveCount(128);
+  await search.fill('01A');
+  await expect(page.locator('.preset-item')).toHaveCount(1);
+  await expect(page.locator('.preset-item')).toContainText('01A');
+  await search.press('Escape');
+  await expect(search).toHaveValue('');
+  await expect(page.locator('.preset-item')).toHaveCount(128);
+});
+
+test('renders readable effect names in chain tiles', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+
+  const label = page
+    .locator('.block-tile .block-label')
+    .filter({ hasText: '2x12 Double C12N' });
+  await expect(label).toHaveText('2x12 Double C12N');
+  const box = await label.evaluate((node) => {
+    const style = getComputedStyle(node);
+    const face = node.closest('.block-face')?.getBoundingClientRect();
+    const rect = node.getBoundingClientRect();
+    return {
+      fontSize: parseFloat(style.fontSize),
+      lineClamp: style.getPropertyValue('-webkit-line-clamp'),
+      width: rect.width,
+      height: rect.height,
+      scrollHeight: node.scrollHeight,
+      clientHeight: node.clientHeight,
+      faceWidth: face?.width ?? 0,
+      faceHeight: face?.height ?? 0,
+    };
+  });
+  expect(box.fontSize).toBeGreaterThanOrEqual(12);
+  expect(box.lineClamp).toBe('4');
+  expect(box.width).toBeGreaterThanOrEqual(70);
+  expect(box.faceWidth).toBeGreaterThanOrEqual(78);
+  expect(box.faceHeight).toBeGreaterThanOrEqual(76);
+  // The whole effect name fits inside the enlarged label.
+  expect(box.scrollHeight).toBeLessThanOrEqual(box.clientHeight + 1);
+});
+
 test('keeps empty factory slots empty offline', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
@@ -621,6 +710,44 @@ test.describe('phone layout', () => {
     const tileBox = await page.locator('.block-tile').first().boundingBox();
     expect(tileBox?.height ?? 0).toBeGreaterThanOrEqual(44);
     expect(tileBox?.width ?? 0).toBeGreaterThanOrEqual(44);
+  });
+
+  test('searches presets and shows readable tile names on a phone', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+
+    await page.locator('#toggle-presets').click();
+    const search = page.locator('#preset-search-input');
+    await expect(search).toBeVisible();
+    const inputBox = await search.boundingBox();
+    expect(inputBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await search.fill('new');
+    await expect(page.locator('.preset-item')).toHaveCount(1);
+    const clearBox = await page.locator('#preset-search-clear').boundingBox();
+    expect(clearBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(clearBox?.width ?? 0).toBeGreaterThanOrEqual(44);
+    await page.locator('#preset-search-clear').click();
+    await expect(page.locator('.preset-item')).toHaveCount(128);
+    await page.locator('.librarian-close').click();
+
+    const label = page
+    .locator('.block-tile .block-label')
+    .filter({ hasText: '2x12 Double C12N' });
+    const metrics = await label.evaluate((node) => {
+      const style = getComputedStyle(node);
+      const rect = node.getBoundingClientRect();
+      return {
+        fontSize: parseFloat(style.fontSize),
+        scrollHeight: node.scrollHeight,
+        clientHeight: node.clientHeight,
+        width: rect.width,
+      };
+    });
+    expect(metrics.fontSize).toBeGreaterThanOrEqual(13);
+    expect(metrics.width).toBeGreaterThanOrEqual(84);
+    expect(metrics.scrollHeight).toBeLessThanOrEqual(metrics.clientHeight + 1);
   });
 
   test('closes a dialog with Escape and the backdrop', async ({ page }) => {

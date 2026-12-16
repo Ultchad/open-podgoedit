@@ -235,7 +235,7 @@ function BlockTile({
           ? entry.kind === 'empty'
             ? 'Empty slot — right-click or long-press for effect actions'
             : 'Unknown block class'
-          : `${model?.name ?? label} — ${subtitle}${
+          : `${label}${subtitle ? ` — ${subtitle}` : ''}${
               enabled ? '' : ' (bypassed)'
             }${assignment ? ` · ${assignment}` : ''}${
               movable ? ' · drag to reorder' : ''

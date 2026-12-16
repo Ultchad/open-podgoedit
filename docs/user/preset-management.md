@@ -10,6 +10,16 @@
 - A slot is the position in the setlist (program change number).
 - An index is the stable preset id; the two differ after reordering.
 - The browser shows slot and name; dirty state is planned.
+- **Search the setlist you are viewing.** The search box above the list filters
+  the active tab only: **Factory** searches factory presets and **User**
+  searches your User setlist. Matching is case-insensitive and covers preset
+  names and slot labels (for example `01A`); each tab keeps its own query. The
+  clear button or **Escape** restores the full list, and the count shows the
+  matches out of 128.
+- **Readable effect and amp names.** Chain tiles are wider and taller, with a
+  larger label on a subtle dark backing, up to four lines instead of three.
+  The full model name is also in the tile tooltip and on phone layouts the
+  label grows again.
 - On a phone the librarian is an off-canvas drawer: **Presets** in the header
   opens it, and picking a slot closes it.
 - Right-click a block or a preset row for its actions menu. On touch, use a

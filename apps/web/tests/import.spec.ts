@@ -224,6 +224,122 @@ function buildPgb(
   ]);
 }
 
+async function dispatchFileDrag(
+  page: Page,
+  events: ('dragenter' | 'dragover' | 'drop')[],
+  name: string,
+  content: string | Buffer,
+  mimeType = 'application/json',
+): Promise<void> {
+  const bytes = Array.from(
+    typeof content === 'string' ? Buffer.from(content, 'utf8') : content,
+  );
+  await page.locator('.preset-view').evaluate(
+    (target, payload) => {
+      const dt = new DataTransfer();
+      dt.items.add(
+        new File([new Uint8Array(payload.bytes)], payload.name, {
+          type: payload.mimeType,
+        }),
+      );
+      for (const type of payload.events) {
+        target.dispatchEvent(
+          new DragEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            dataTransfer: dt,
+          }),
+        );
+      }
+    },
+    { events, name, bytes, mimeType },
+  );
+}
+
+test('imports a .pgp file dropped directly onto the preset view', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  const pgp = JSON.stringify(presetDocument('Dropped Lead'));
+
+  await dispatchFileDrag(page, ['dragenter', 'dragover'], 'Dropped Lead.pgp', pgp);
+  await expect(page.locator('.preset-view')).toHaveClass(/is-drop-target/);
+  await expect(page.locator('.preset-drop-overlay')).toContainText(
+    'Drop .pgp preset to import',
+  );
+
+  await dispatchFileDrag(
+    page,
+    ['dragenter', 'dragover', 'drop'],
+    'Dropped Lead.pgp',
+    pgp,
+  );
+  await expect(page.locator('.preset-title-name')).toHaveText('Dropped Lead');
+  await expect(page.locator('#save-notice')).toContainText(
+    'Imported “Dropped Lead” from dropped Dropped Lead.pgp into User 01B',
+  );
+  await expect(page.locator('.preset-drop-overlay')).toHaveCount(0);
+  await expect(page.locator('.preset-view')).not.toHaveClass(/is-drop-target/);
+  await expect(
+    page.locator('.preset-item[data-setlist="1"][data-slot="1"] .preset-name'),
+  ).toHaveText('Dropped Lead');
+  await expect(page.locator('.readonly-chip')).toHaveText('offline');
+});
+
+test('rejects dropped files that are not valid .pgp presets', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('header .badge')).toHaveText(/WASM ready/);
+  const title = page.locator('.preset-title-name');
+  const before = await title.textContent();
+
+  // Wrong extension: rejected before reading, even if the bytes are JSON.
+  await dispatchFileDrag(
+    page,
+    ['dragenter', 'dragover', 'drop'],
+    'Not a preset.pgb',
+    JSON.stringify(presetDocument('Ignored')),
+  );
+  await expect(page.locator('#save-notice')).toContainText(
+    'Cannot import “Not a preset.pgb”: only .pgp preset files can be dropped here',
+  );
+  await expect(title).toHaveText(before ?? '');
+
+  // Valid extension, malformed JSON.
+  await dispatchFileDrag(
+    page,
+    ['dragenter', 'dragover', 'drop'],
+    'Broken.pgp',
+    '{not valid json',
+  );
+  await expect(page.locator('#save-notice')).toContainText(
+    'Cannot import “Broken.pgp”',
+  );
+  await expect(title).toHaveText(before ?? '');
+
+  // A .pgb backup renamed to .pgp is still not a single preset.
+  const backup = buildPgb([
+    { name: 'Factory', presets: [{}, {}, {}, {}, {}] },
+    { name: 'User', presets: [presetBody('Backup Lead')] },
+  ]);
+  await dispatchFileDrag(
+    page,
+    ['dragenter', 'dragover', 'drop'],
+    'Renamed.pgp',
+    backup,
+    'application/octet-stream',
+  );
+  await expect(page.locator('#save-notice')).toContainText(
+    'Cannot import “Renamed.pgp”: the file is a .pgb backup, not a .pgp preset',
+  );
+  await expect(title).toHaveText(before ?? '');
+  await expect(
+    page.locator('.preset-item[data-setlist="1"][data-slot="1"] .preset-name'),
+  ).toHaveText('Empty');
+});
+
 test('opens .pgp and .pgb files without device writes', async ({ page }) => {
   const pgp = presetDocument('Test Clean');
   const pgb = buildPgb([
