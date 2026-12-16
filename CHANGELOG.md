@@ -6,6 +6,8 @@ semantic versioning once it reaches 1.0.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
 - **Search presets in the active setlist.** The librarian has a search box
   above the list: in **Factory** it filters factory presets, in **User** it
   filters User presets, matching names and slot labels case-insensitively.
